@@ -6,3 +6,4 @@ publish.workspace = true
 
 [dependencies]
 gt-core = { path = "../core" }
+serde_json = "1"
