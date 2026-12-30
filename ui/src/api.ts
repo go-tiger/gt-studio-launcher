@@ -1,0 +1,117 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+
+export type Settings = {
+  api_base: string;
+  optional: Record<string, Record<string, boolean>>;
+};
+
+export type ManifestServer = {
+  slug: string;
+  name: string;
+  description: string | null;
+  notice: string | null;
+  iconUrl: string | null;
+  backgroundUrl: string | null;
+  address: string | null;
+  discordUrl: string | null;
+  homepageUrl: string | null;
+};
+
+export type ManifestGame = {
+  minecraftVersion: string;
+  loader: { type: 'fabric' | 'forge' | 'neoforge'; version: string };
+};
+
+export type ServerListItem = {
+  server: ManifestServer;
+  game: ManifestGame;
+  revision: number;
+  publishedAt: string;
+};
+
+export type ManifestFile = {
+  path: string;
+  storePath: string;
+  fileName: string;
+  size: number;
+  sha1: string;
+  url: string;
+  requirement: 'required' | 'optional_on' | 'optional_off';
+  overwrite: 'always' | 'once';
+};
+
+export type Manifest = {
+  formatVersion: number;
+  revision: number;
+  publishedAt: string;
+  server: ManifestServer;
+  game: ManifestGame;
+  memory: { minMb: number | null; maxMb: number | null };
+  managedDirs: string[];
+  files: ManifestFile[];
+};
+
+export type Fetched<T> = { value: T; from_cache: boolean };
+export type AccountInfo = { uuid: string; username: string };
+export type LoginPrompt = {
+  user_code: string;
+  verification_uri: string;
+  message: string;
+};
+
+export type SyncEvent =
+  | { kind: 'verifying'; done: number; total: number }
+  | {
+      kind: 'download';
+      count: number;
+      total_count: number;
+      size: number;
+      total_size: number;
+    }
+  | { kind: 'placing'; done: number; total: number }
+  | { kind: 'cleaning' };
+
+export type GameEvent =
+  | { kind: 'step'; name: string }
+  | {
+      kind: 'download';
+      count: number;
+      total_count: number;
+      size: number;
+      total_size: number;
+    };
+
+export type PlayEvent =
+  | { kind: 'phase'; name: string }
+  | { kind: 'sync'; event: SyncEvent }
+  | { kind: 'game'; event: GameEvent }
+  | { kind: 'started'; pid: number }
+  | { kind: 'exited'; success: boolean; code: number | null };
+
+export type UiEvent =
+  | { kind: 'play'; event: PlayEvent }
+  | { kind: 'login'; account: AccountInfo | null; error: string | null }
+  | { kind: 'idle'; error: string | null };
+
+export const api = {
+  getSettings: () => invoke<Settings>('get_settings'),
+  setApiBase: (base: string) => invoke<Settings>('set_api_base', { base }),
+  setOptional: (slug: string, path: string, enabled: boolean) =>
+    invoke<Settings>('set_optional', { slug, path, enabled }),
+  listServers: () => invoke<Fetched<ServerListItem[]>>('list_servers'),
+  getManifest: (slug: string) =>
+    invoke<Fetched<Manifest>>('get_manifest', { slug }),
+  accounts: () => invoke<AccountInfo[]>('accounts'),
+  logout: (uuid: string) => invoke<void>('logout', { uuid }),
+  beginLogin: () => invoke<LoginPrompt>('begin_login'),
+  play: (slug: string, uuid: string) =>
+    invoke<void>('play_server', { slug, uuid }),
+  stop: () => invoke<void>('stop_game'),
+};
+
+export function onLauncherEvent(
+  handler: (event: UiEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<UiEvent>('launcher', (event) => handler(event.payload));
+}

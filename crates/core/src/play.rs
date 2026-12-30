@@ -1,0 +1,107 @@
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::sleep;
+use std::time::Duration;
+
+use serde::Serialize;
+
+use crate::api::Api;
+use crate::auth::{Accounts, DEFAULT_APP_ID};
+use crate::error::{Error, Result};
+use crate::game::{GameEvent, LaunchOptions, launch};
+use crate::layout::Layout;
+use crate::settings::Settings;
+use crate::sync::{SyncEvent, SyncOptions, sync};
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PlayEvent {
+    Phase { name: String },
+    Sync { event: SyncEvent },
+    Game { event: GameEvent },
+    Started { pid: u32 },
+    Exited { success: bool, code: Option<i32> },
+}
+
+#[derive(Debug, Clone)]
+pub struct PlayRequest {
+    pub slug: String,
+    pub uuid: String,
+    pub optional: HashMap<String, bool>,
+    pub auto_join: bool,
+}
+
+fn check(cancel: &AtomicBool) -> Result<()> {
+    if cancel.load(Ordering::Relaxed) {
+        Err(Error::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
+pub fn play(
+    layout: &Layout,
+    settings: &Settings,
+    request: &PlayRequest,
+    cancel: &AtomicBool,
+    mut on_event: impl FnMut(PlayEvent),
+) -> Result<()> {
+    let phase = |on_event: &mut dyn FnMut(PlayEvent), name: &str| {
+        on_event(PlayEvent::Phase {
+            name: name.to_string(),
+        });
+    };
+
+    phase(&mut on_event, "서버 정보를 확인하는 중");
+    let fetched = Api::new(layout, &settings.api_base).manifest(&request.slug)?;
+    if fetched.from_cache {
+        phase(
+            &mut on_event,
+            "서버에 연결하지 못해 마지막으로 받은 정보를 사용합니다",
+        );
+    }
+    let manifest = fetched.value;
+    check(cancel)?;
+
+    phase(&mut on_event, "로그인을 확인하는 중");
+    let session = Accounts::new(layout, DEFAULT_APP_ID).session(&request.uuid)?;
+    check(cancel)?;
+
+    phase(&mut on_event, "모드와 파일을 맞추는 중");
+    let options = SyncOptions {
+        optional: request.optional.clone(),
+    };
+    sync(layout, &manifest, &options, |event| {
+        on_event(PlayEvent::Sync { event });
+    })?;
+    check(cancel)?;
+
+    phase(&mut on_event, "게임을 준비하는 중");
+    let launch_options = LaunchOptions {
+        auto_join: request.auto_join,
+        ..LaunchOptions::default()
+    };
+    let mut game = launch(layout, &manifest, &session, &launch_options, |event| {
+        on_event(PlayEvent::Game { event });
+    })?;
+    on_event(PlayEvent::Started { pid: game.id() });
+
+    loop {
+        if let Some(status) = game.try_wait()? {
+            on_event(PlayEvent::Exited {
+                success: status.success(),
+                code: status.code(),
+            });
+            return Ok(());
+        }
+        if cancel.load(Ordering::Relaxed) {
+            game.kill()?;
+            on_event(PlayEvent::Exited {
+                success: true,
+                code: None,
+            });
+            return Ok(());
+        }
+        sleep(Duration::from_millis(300));
+    }
+}

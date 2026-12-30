@@ -1,78 +1,15 @@
-use std::collections::HashMap;
 use std::fs;
-use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::thread;
 
+mod common;
+
+use common::TestServer;
 use gt_core::error::Error;
 use gt_core::hash::to_hex;
 use gt_core::layout::Layout;
 use gt_core::manifest::Manifest;
 use gt_core::sync::{SyncOptions, SyncReport, sync};
 use sha1::{Digest, Sha1};
-
-struct TestServer {
-    base: String,
-    hits: Arc<Mutex<HashMap<String, usize>>>,
-}
-
-impl TestServer {
-    fn start(files: Vec<(&str, Vec<u8>)>) -> TestServer {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
-        let hits: Arc<Mutex<HashMap<String, usize>>> = Arc::default();
-        let content: Arc<HashMap<String, Vec<u8>>> =
-            Arc::new(files.into_iter().map(|(p, b)| (p.to_string(), b)).collect());
-        let thread_hits = hits.clone();
-        thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { continue };
-                let content = content.clone();
-                let hits = thread_hits.clone();
-                thread::spawn(move || {
-                    let mut buf = [0u8; 4096];
-                    let mut request = Vec::new();
-                    while !request.windows(4).any(|w| w == b"\r\n\r\n") {
-                        match stream.read(&mut buf) {
-                            Ok(0) | Err(_) => return,
-                            Ok(n) => request.extend_from_slice(&buf[..n]),
-                        }
-                    }
-                    let text = String::from_utf8_lossy(&request);
-                    let path = text
-                        .lines()
-                        .next()
-                        .and_then(|l| l.split(' ').nth(1))
-                        .unwrap_or("")
-                        .to_string();
-                    *hits.lock().unwrap().entry(path.clone()).or_default() += 1;
-                    match content.get(&path) {
-                        Some(body) => {
-                            let head = format!(
-                                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
-                                body.len()
-                            );
-                            let _ = stream.write_all(head.as_bytes());
-                            let _ = stream.write_all(body);
-                        }
-                        None => {
-                            let _ = stream.write_all(
-                                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                            );
-                        }
-                    }
-                });
-            }
-        });
-        TestServer { base, hits }
-    }
-
-    fn total_hits(&self) -> usize {
-        self.hits.lock().unwrap().values().sum()
-    }
-}
 
 struct Item {
     path: &'static str,

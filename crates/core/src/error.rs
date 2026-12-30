@@ -25,6 +25,8 @@ pub enum Error {
     Auth(String),
     #[error("저장된 계정이 없습니다: {0}")]
     NoAccount(String),
+    #[error("취소되었습니다")]
+    Cancelled,
     #[error("{0}")]
     Other(String),
 }
