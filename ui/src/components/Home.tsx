@@ -1,0 +1,174 @@
+import { useState } from 'react';
+import type { ServerListItem } from '../api';
+import type { PlayState } from '../useLauncher';
+import { initialOf, openLink, versionText, webUrl } from '../lib';
+import HeroArt from './HeroArt';
+import { GridIcon, LogIcon, ModsIcon } from './icons';
+import ServerCard from './ServerCard';
+
+type Props = {
+  list: ServerListItem[];
+  selected: ServerListItem | null;
+  loading: boolean;
+  failed: boolean;
+  notes: string[];
+  play: PlayState;
+  hasAccount: boolean;
+  logOpen: boolean;
+  onSelect: (slug: string) => void;
+  onAll: () => void;
+  onPlay: (slug: string) => void;
+  onStop: () => void;
+  onLogin: () => void;
+  onRefresh: () => void;
+  onToggleLog: () => void;
+  onMods: () => void;
+};
+
+export default function Home(props: Props) {
+  const { list, selected, loading, failed, notes, play, hasAccount, logOpen } = props;
+  const [iconFailed, setIconFailed] = useState<string | null>(null);
+
+  if (!selected) {
+    return (
+      <div className="home empty-home">
+        <HeroArt slug="empty" backgroundUrl={null} />
+        <div className="hero-text">
+          <h1>{loading ? '서버 목록을 불러오는 중' : failed ? '서버 목록을 불러오지 못했습니다' : '게시된 서버가 없습니다'}</h1>
+          {!loading && !failed && <p className="sub">서버가 게시되면 이곳에 나타납니다.</p>}
+          {!loading && failed && <p className="sub">연결 상태나 설정의 서버 주소를 확인해 주세요.</p>}
+          {notes.map((note) => (
+            <p key={note} className="sub">
+              {note}
+            </p>
+          ))}
+          <div className="links">
+            <button type="button" className="link" onClick={props.onRefresh} disabled={loading}>
+              새로고침
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const { server } = selected;
+  const icon = webUrl(server.iconUrl);
+  const busy = play.phase !== 'idle';
+  const mine = busy && play.slug === server.slug;
+  const otherBusy = busy && !mine;
+  const playingName = busy ? (list.find((item) => item.server.slug === play.slug)?.server.name ?? '') : '';
+
+  let action: { label: string; onClick: () => void; disabled?: boolean; stop?: boolean };
+  if (mine) {
+    action = { label: play.phase === 'running' ? '게임 끄기' : '취소', onClick: props.onStop, stop: true };
+  } else if (otherBusy) {
+    action = {
+      label: `${playingName} ${play.phase === 'running' ? '끄기' : '취소'}`,
+      onClick: props.onStop,
+      stop: true,
+    };
+  } else if (!hasAccount) {
+    action = { label: '로그인', onClick: props.onLogin };
+  } else {
+    action = { label: '플레이', onClick: () => props.onPlay(server.slug) };
+  }
+
+  return (
+    <div className="home">
+      <HeroArt slug={server.slug} backgroundUrl={server.backgroundUrl} />
+      <div className="shade" />
+
+      {server.notice && (
+        <aside className="notice" aria-label="서버 공지">
+          <h2>공지</h2>
+          <p>{server.notice}</p>
+        </aside>
+      )}
+
+      <div className="hero-text">
+        <div className="chips">
+          <span className="chip">{versionText(selected)}</span>
+          <span className="chip">리비전 {selected.revision}</span>
+          {notes.map((note) => (
+            <span key={note} className="chip warn">
+              {note}
+            </span>
+          ))}
+        </div>
+        <div className="title-row">
+          {icon && iconFailed !== icon ? (
+            <img className="title-icon" src={icon} alt="" onError={() => setIconFailed(icon)} />
+          ) : (
+            <span className="title-icon fallback">{initialOf(server.name)}</span>
+          )}
+          <h1 className={server.name.length > 16 ? 'long' : undefined} title={server.name}>{server.name}</h1>
+        </div>
+        {server.description && <p className="sub">{server.description}</p>}
+        {(server.address || server.discordUrl || server.homepageUrl) && (
+          <div className="links">
+            {server.address && <span className="addr">{server.address}</span>}
+            {server.discordUrl && (
+              <button type="button" className="link" onClick={() => openLink(server.discordUrl)}>
+                디스코드
+              </button>
+            )}
+            {server.homepageUrl && (
+              <button type="button" className="link" onClick={() => openLink(server.homepageUrl)}>
+                홈페이지
+              </button>
+            )}
+          </div>
+        )}
+        {busy && (
+          <div className="progress" role="status">
+            <div className="progress-label">
+              <span>{otherBusy ? `${playingName}, ${play.label}` : play.label}</span>
+              {play.percent !== null && <span>{play.percent}%</span>}
+            </div>
+            <div className="bar">
+              <div style={{ width: `${play.percent ?? (play.phase === 'running' ? 100 : 0)}%` }} />
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="dock">
+        <div className="cards">
+          {list.map((item) => (
+            <ServerCard
+              key={item.server.slug}
+              item={item}
+              selected={item.server.slug === server.slug}
+              onPick={() => props.onSelect(item.server.slug)}
+            />
+          ))}
+        </div>
+        <button type="button" className="square" aria-label="서버 전체 보기" onClick={props.onAll}>
+          <GridIcon />
+        </button>
+        <div className="grow" />
+        <button
+          type="button"
+          className={logOpen ? 'tool on' : 'tool'}
+          aria-label="로그 보기"
+          aria-pressed={logOpen}
+          onClick={props.onToggleLog}
+        >
+          <LogIcon />
+        </button>
+        <button type="button" className="tool" aria-label="모드 설정" onClick={props.onMods}>
+          <ModsIcon />
+        </button>
+        <button
+          type="button"
+          className={action.stop ? 'play stop' : 'play'}
+          disabled={action.disabled}
+          onClick={action.onClick}
+        >
+          {action.label}
+        </button>
+      </div>
+    </div>
+  );
+}

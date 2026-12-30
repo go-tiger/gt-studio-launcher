@@ -211,6 +211,7 @@ fn stop_game(state: State<'_, AppState>) {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let layout = Layout::new(app.path().app_data_dir()?);
             let settings = Settings::load(&layout);
