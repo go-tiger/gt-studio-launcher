@@ -11,6 +11,11 @@ pub struct TestServer {
 
 impl TestServer {
     pub fn start(files: Vec<(&str, Vec<u8>)>) -> TestServer {
+        Self::start_with(files, None)
+    }
+
+    pub fn start_with(files: Vec<(&str, Vec<u8>)>, bearer: Option<&str>) -> TestServer {
+        let required: Option<String> = bearer.map(|b| format!("Bearer {b}"));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let hits: Arc<Mutex<HashMap<String, usize>>> = Arc::default();
@@ -22,6 +27,7 @@ impl TestServer {
                 let Ok(mut stream) = stream else { continue };
                 let content = content.clone();
                 let hits = thread_hits.clone();
+                let required = required.clone();
                 thread::spawn(move || {
                     let mut buf = [0u8; 4096];
                     let mut request = Vec::new();
@@ -39,6 +45,20 @@ impl TestServer {
                         .unwrap_or("")
                         .to_string();
                     *hits.lock().unwrap().entry(path.clone()).or_default() += 1;
+                    let authorized = match &required {
+                        Some(expected) => text.lines().any(|line| {
+                            line.to_ascii_lowercase().starts_with("authorization:")
+                                && line.split_once(':').map(|(_, v)| v.trim())
+                                    == Some(expected.as_str())
+                        }),
+                        None => true,
+                    };
+                    if !authorized {
+                        let _ = stream.write_all(
+                            b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                        return;
+                    }
                     match content.get(&path) {
                         Some(body) => {
                             let head = format!(

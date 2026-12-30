@@ -27,6 +27,10 @@ pub enum Error {
     NoAccount(String),
     #[error("취소되었습니다")]
     Cancelled,
+    #[error("런처 인증이 만료되었습니다")]
+    TokenRejected,
+    #[error("서버가 요청을 받아들이지 않았습니다: HTTP {0}")]
+    Http(u16),
     #[error("{0}")]
     Other(String),
 }

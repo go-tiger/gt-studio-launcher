@@ -46,10 +46,10 @@ export function App() {
     );
   }, []);
 
-  const loadServers = useCallback(async () => {
+  const loadServers = useCallback(async (uuid: string | null) => {
     setError('');
     try {
-      setServers(await api.listServers());
+      setServers(await api.listServers(uuid));
     } catch (e) {
       setServers(null);
       setError(String(e));
@@ -62,8 +62,11 @@ export function App() {
       setApiInput(s.api_base);
     });
     loadAccounts();
-    loadServers();
-  }, [loadAccounts, loadServers]);
+  }, [loadAccounts]);
+
+  useEffect(() => {
+    loadServers(selected || null);
+  }, [loadServers, selected]);
 
   useEffect(() => {
     const handle = (event: UiEvent) => {
@@ -126,7 +129,7 @@ export function App() {
   const saveApi = async () => {
     try {
       setSettings(await api.setApiBase(apiInput));
-      await loadServers();
+      await loadServers(selected || null);
     } catch (e) {
       setError(String(e));
     }
@@ -159,7 +162,7 @@ export function App() {
       return;
     }
     try {
-      const fetched = await api.getManifest(slug);
+      const fetched = await api.getManifest(slug, selected || null);
       setManifest(fetched.value);
       setOpenSlug(slug);
     } catch (e) {
@@ -228,8 +231,9 @@ export function App() {
 
       <section>
         <h2>
-          서버 <button onClick={loadServers}>새로고침</button>
+          서버 <button onClick={() => loadServers(selected || null)}>새로고침</button>
           {servers?.from_cache && <span className="note">오프라인: 마지막으로 받은 목록</span>}
+          {servers?.warning && <span className="note">{servers.warning}</span>}
         </h2>
         {servers?.value.length === 0 && <p>게시된 서버가 없습니다.</p>}
         {servers?.value.map((item) => (
