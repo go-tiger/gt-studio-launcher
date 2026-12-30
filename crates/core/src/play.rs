@@ -5,11 +5,12 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::api::Api;
 use crate::auth::{Accounts, DEFAULT_APP_ID};
+use crate::catalog::Catalog;
 use crate::error::{Error, Result};
 use crate::game::{GameEvent, LaunchOptions, launch};
 use crate::layout::Layout;
+use crate::members::MembersAuth;
 use crate::settings::Settings;
 use crate::sync::{SyncEvent, SyncOptions, sync};
 
@@ -29,6 +30,7 @@ pub struct PlayRequest {
     pub uuid: String,
     pub optional: HashMap<String, bool>,
     pub auto_join: bool,
+    pub launch: bool,
 }
 
 fn check(cancel: &AtomicBool) -> Result<()> {
@@ -42,6 +44,7 @@ fn check(cancel: &AtomicBool) -> Result<()> {
 pub fn play(
     layout: &Layout,
     settings: &Settings,
+    members: &MembersAuth,
     request: &PlayRequest,
     cancel: &AtomicBool,
     mut on_event: impl FnMut(PlayEvent),
@@ -52,8 +55,16 @@ pub fn play(
         });
     };
 
+    phase(&mut on_event, "로그인을 확인하는 중");
+    let session = Accounts::new(layout, DEFAULT_APP_ID).session(&request.uuid)?;
+    check(cancel)?;
+
     phase(&mut on_event, "서버 정보를 확인하는 중");
-    let fetched = Api::new(layout, &settings.api_base).manifest(&request.slug)?;
+    let fetched =
+        Catalog::new(layout, settings, members).manifest(&request.slug, Some(&session))?;
+    if let Some(warning) = &fetched.warning {
+        phase(&mut on_event, warning);
+    }
     if fetched.from_cache {
         phase(
             &mut on_event,
@@ -61,10 +72,6 @@ pub fn play(
         );
     }
     let manifest = fetched.value;
-    check(cancel)?;
-
-    phase(&mut on_event, "로그인을 확인하는 중");
-    let session = Accounts::new(layout, DEFAULT_APP_ID).session(&request.uuid)?;
     check(cancel)?;
 
     phase(&mut on_event, "모드와 파일을 맞추는 중");
@@ -75,6 +82,10 @@ pub fn play(
         on_event(PlayEvent::Sync { event });
     })?;
     check(cancel)?;
+
+    if !request.launch {
+        return Ok(());
+    }
 
     phase(&mut on_event, "게임을 준비하는 중");
     let launch_options = LaunchOptions {

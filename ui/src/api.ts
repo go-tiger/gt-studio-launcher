@@ -52,7 +52,11 @@ export type Manifest = {
   files: ManifestFile[];
 };
 
-export type Fetched<T> = { value: T; from_cache: boolean };
+export type Fetched<T> = {
+  value: T;
+  from_cache: boolean;
+  warning: string | null;
+};
 export type AccountInfo = { uuid: string; username: string };
 export type LoginPrompt = {
   user_code: string;
@@ -99,9 +103,10 @@ export const api = {
   setApiBase: (base: string) => invoke<Settings>('set_api_base', { base }),
   setOptional: (slug: string, path: string, enabled: boolean) =>
     invoke<Settings>('set_optional', { slug, path, enabled }),
-  listServers: () => invoke<Fetched<ServerListItem[]>>('list_servers'),
-  getManifest: (slug: string) =>
-    invoke<Fetched<Manifest>>('get_manifest', { slug }),
+  listServers: (uuid: string | null) =>
+    invoke<Fetched<ServerListItem[]>>('list_servers', { uuid }),
+  getManifest: (slug: string, uuid: string | null) =>
+    invoke<Fetched<Manifest>>('get_manifest', { slug, uuid }),
   accounts: () => invoke<AccountInfo[]>('accounts'),
   logout: (uuid: string) => invoke<void>('logout', { uuid }),
   beginLogin: () => invoke<LoginPrompt>('begin_login'),

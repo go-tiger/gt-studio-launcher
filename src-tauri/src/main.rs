@@ -3,11 +3,13 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use gt_core::api::{Api, Fetched, ServerListItem};
+use gt_core::api::{Fetched, ServerListItem};
 use gt_core::auth::{AccountInfo, Accounts, DEFAULT_APP_ID, LoginPrompt};
+use gt_core::catalog::Catalog;
 use gt_core::error::Error;
 use gt_core::layout::Layout;
 use gt_core::manifest::Manifest;
+use gt_core::members::MembersAuth;
 use gt_core::play::{PlayEvent, PlayRequest, play};
 use gt_core::settings::Settings;
 use serde::Serialize;
@@ -18,6 +20,7 @@ const EVENT: &str = "launcher";
 struct AppState {
     layout: Layout,
     settings: Mutex<Settings>,
+    members: Arc<MembersAuth>,
     current: Mutex<Option<Arc<AtomicBool>>>,
     logging_in: AtomicBool,
 }
@@ -86,18 +89,29 @@ fn set_optional(
 }
 
 #[tauri::command]
-async fn list_servers(state: State<'_, AppState>) -> Result<Fetched<Vec<ServerListItem>>, String> {
-    let api = Api::new(&state.layout, &settings_of(&state).api_base);
-    blocking(move || api.list_servers()).await
+async fn list_servers(
+    state: State<'_, AppState>,
+    uuid: Option<String>,
+) -> Result<Fetched<Vec<ServerListItem>>, String> {
+    let layout = state.layout.clone();
+    let settings = settings_of(&state);
+    let members = state.members.clone();
+    blocking(move || Catalog::new(&layout, &settings, &members).servers(uuid.as_deref())).await
 }
 
 #[tauri::command]
 async fn get_manifest(
     state: State<'_, AppState>,
     slug: String,
+    uuid: Option<String>,
 ) -> Result<Fetched<Manifest>, String> {
-    let api = Api::new(&state.layout, &settings_of(&state).api_base);
-    blocking(move || api.manifest(&slug)).await
+    let layout = state.layout.clone();
+    let settings = settings_of(&state);
+    let members = state.members.clone();
+    blocking(move || {
+        Catalog::new(&layout, &settings, &members).manifest_for(&slug, uuid.as_deref())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -164,15 +178,17 @@ fn play_server(
     }
     let layout = state.layout.clone();
     let settings = settings_of(&state);
+    let members = state.members.clone();
     let request = PlayRequest {
         optional: settings.optional_for(&slug),
         slug,
         uuid,
         auto_join: true,
+        launch: true,
     };
     std::thread::spawn(move || {
         let emitter = app.clone();
-        let result = play(&layout, &settings, &request, &cancel, |event| {
+        let result = play(&layout, &settings, &members, &request, &cancel, |event| {
             let _ = emitter.emit(EVENT, UiEvent::Play { event });
         });
         let error = match result {
@@ -201,6 +217,7 @@ fn main() {
             app.manage(AppState {
                 layout,
                 settings: Mutex::new(settings),
+                members: Arc::new(MembersAuth::new()),
                 current: Mutex::new(None),
                 logging_in: AtomicBool::new(false),
             });
