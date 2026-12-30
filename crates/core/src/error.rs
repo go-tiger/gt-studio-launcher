@@ -17,6 +17,14 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("로그인이 필요합니다")]
+    LoginRequired,
+    #[error("이 계정은 마인크래프트를 가지고 있지 않습니다")]
+    DoesNotOwnGame,
+    #[error("로그인 처리에 실패했습니다: {0}")]
+    Auth(String),
+    #[error("저장된 계정이 없습니다: {0}")]
+    NoAccount(String),
     #[error("{0}")]
     Other(String),
 }
