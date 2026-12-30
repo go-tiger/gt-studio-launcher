@@ -1,13 +1,224 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use gt_core::api::{Api, Fetched, ServerListItem};
+use gt_core::auth::{AccountInfo, Accounts, DEFAULT_APP_ID, LoginPrompt};
+use gt_core::error::Error;
+use gt_core::layout::Layout;
+use gt_core::manifest::Manifest;
+use gt_core::play::{PlayEvent, PlayRequest, play};
+use gt_core::settings::Settings;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+const EVENT: &str = "launcher";
+
+struct AppState {
+    layout: Layout,
+    settings: Mutex<Settings>,
+    current: Mutex<Option<Arc<AtomicBool>>>,
+    logging_in: AtomicBool,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum UiEvent {
+    Play {
+        event: PlayEvent,
+    },
+    Login {
+        account: Option<AccountInfo>,
+        error: Option<String>,
+    },
+    Idle {
+        error: Option<String>,
+    },
+}
+
+fn text(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+fn settings_of(state: &AppState) -> Settings {
+    state.settings.lock().unwrap().clone()
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Error> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(text)?
+        .map_err(text)
+}
+
 #[tauri::command]
 fn app_name() -> &'static str {
     gt_core::APP_NAME
 }
 
+#[tauri::command]
+fn get_settings(state: State<'_, AppState>) -> Settings {
+    settings_of(&state)
+}
+
+#[tauri::command]
+fn set_api_base(state: State<'_, AppState>, base: String) -> Result<Settings, String> {
+    let mut settings = state.settings.lock().unwrap();
+    settings.set_api_base(&base).map_err(text)?;
+    settings.save(&state.layout).map_err(text)?;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_optional(
+    state: State<'_, AppState>,
+    slug: String,
+    path: String,
+    enabled: bool,
+) -> Result<Settings, String> {
+    let mut settings = state.settings.lock().unwrap();
+    settings.set_optional(&slug, &path, enabled);
+    settings.save(&state.layout).map_err(text)?;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+async fn list_servers(state: State<'_, AppState>) -> Result<Fetched<Vec<ServerListItem>>, String> {
+    let api = Api::new(&state.layout, &settings_of(&state).api_base);
+    blocking(move || api.list_servers()).await
+}
+
+#[tauri::command]
+async fn get_manifest(
+    state: State<'_, AppState>,
+    slug: String,
+) -> Result<Fetched<Manifest>, String> {
+    let api = Api::new(&state.layout, &settings_of(&state).api_base);
+    blocking(move || api.manifest(&slug)).await
+}
+
+#[tauri::command]
+fn accounts(state: State<'_, AppState>) -> Result<Vec<AccountInfo>, String> {
+    Accounts::new(&state.layout, DEFAULT_APP_ID)
+        .list()
+        .map_err(text)
+}
+
+#[tauri::command]
+fn logout(state: State<'_, AppState>, uuid: String) -> Result<(), String> {
+    Accounts::new(&state.layout, DEFAULT_APP_ID)
+        .remove(&uuid)
+        .map_err(text)
+}
+
+#[tauri::command]
+async fn begin_login(app: AppHandle, state: State<'_, AppState>) -> Result<LoginPrompt, String> {
+    if state.logging_in.swap(true, Ordering::SeqCst) {
+        return Err("이미 로그인을 진행 중입니다".to_string());
+    }
+    let accounts = Accounts::new(&state.layout, DEFAULT_APP_ID);
+    let pending = match blocking(move || accounts.begin_login()).await {
+        Ok(pending) => pending,
+        Err(message) => {
+            state.logging_in.store(false, Ordering::SeqCst);
+            return Err(message);
+        }
+    };
+    let prompt = pending.prompt();
+    std::thread::spawn(move || {
+        let result = pending.wait();
+        let event = match result {
+            Ok(account) => UiEvent::Login {
+                account: Some(account),
+                error: None,
+            },
+            Err(error) => UiEvent::Login {
+                account: None,
+                error: Some(error.to_string()),
+            },
+        };
+        let state = app.state::<AppState>();
+        state.logging_in.store(false, Ordering::SeqCst);
+        let _ = app.emit(EVENT, event);
+    });
+    Ok(prompt)
+}
+
+#[tauri::command]
+fn play_server(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    slug: String,
+    uuid: String,
+) -> Result<(), String> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut current = state.current.lock().unwrap();
+        if current.is_some() {
+            return Err("이미 실행 중입니다".to_string());
+        }
+        *current = Some(cancel.clone());
+    }
+    let layout = state.layout.clone();
+    let settings = settings_of(&state);
+    let request = PlayRequest {
+        optional: settings.optional_for(&slug),
+        slug,
+        uuid,
+        auto_join: true,
+    };
+    std::thread::spawn(move || {
+        let emitter = app.clone();
+        let result = play(&layout, &settings, &request, &cancel, |event| {
+            let _ = emitter.emit(EVENT, UiEvent::Play { event });
+        });
+        let error = match result {
+            Ok(()) | Err(Error::Cancelled) => None,
+            Err(error) => Some(error.to_string()),
+        };
+        let state = app.state::<AppState>();
+        *state.current.lock().unwrap() = None;
+        let _ = app.emit(EVENT, UiEvent::Idle { error });
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_game(state: State<'_, AppState>) {
+    if let Some(cancel) = state.current.lock().unwrap().as_ref() {
+        cancel.store(true, Ordering::Relaxed);
+    }
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![app_name])
+        .setup(|app| {
+            let layout = Layout::new(app.path().app_data_dir()?);
+            let settings = Settings::load(&layout);
+            app.manage(AppState {
+                layout,
+                settings: Mutex::new(settings),
+                current: Mutex::new(None),
+                logging_in: AtomicBool::new(false),
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            app_name,
+            get_settings,
+            set_api_base,
+            set_optional,
+            list_servers,
+            get_manifest,
+            accounts,
+            logout,
+            begin_login,
+            play_server,
+            stop_game,
+        ])
         .run(tauri::generate_context!())
         .expect("실행하지 못했습니다");
 }
