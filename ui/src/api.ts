@@ -101,6 +101,8 @@ export type UiEvent =
 export const api = {
   getSettings: () => invoke<Settings>('get_settings'),
   setApiBase: (base: string) => invoke<Settings>('set_api_base', { base }),
+  defaultApiBase: () => invoke<string>('default_api_base'),
+  resetApiBase: () => invoke<Settings>('reset_api_base'),
   setOptional: (slug: string, path: string, enabled: boolean) =>
     invoke<Settings>('set_optional', { slug, path, enabled }),
   listServers: (uuid: string | null) =>

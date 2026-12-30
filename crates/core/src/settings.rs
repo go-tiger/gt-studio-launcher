@@ -6,24 +6,30 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, IoContext, Result};
 use crate::layout::Layout;
 
-pub const DEFAULT_API_BASE: &str = "http://localhost:8010";
-
-fn default_api_base() -> String {
-    DEFAULT_API_BASE.to_string()
-}
+pub const DEFAULT_API_BASE: &str = match option_env!("GT_LAUNCHER_API_BASE") {
+    Some(base) => base,
+    None => "http://localhost:8010",
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
-    #[serde(default = "default_api_base")]
     pub api_base: String,
     #[serde(default)]
     pub optional: HashMap<String, HashMap<String, bool>>,
 }
 
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct StoredSettings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    api_base: Option<String>,
+    #[serde(default)]
+    optional: HashMap<String, HashMap<String, bool>>,
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            api_base: default_api_base(),
+            api_base: DEFAULT_API_BASE.to_string(),
             optional: HashMap::new(),
         }
     }
@@ -45,20 +51,36 @@ pub fn normalize_api_base(value: &str) -> Result<String> {
 impl Settings {
     pub fn load(layout: &Layout) -> Settings {
         let file = layout.root().join("settings.json");
-        fs::read_to_string(file)
+        let stored: StoredSettings = fs::read_to_string(file)
             .ok()
             .and_then(|json| serde_json::from_str(&json).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        Settings {
+            api_base: stored
+                .api_base
+                .and_then(|base| normalize_api_base(&base).ok())
+                .unwrap_or_else(|| DEFAULT_API_BASE.to_string()),
+            optional: stored.optional,
+        }
     }
 
     pub fn save(&self, layout: &Layout) -> Result<()> {
         let file = layout.root().join("settings.json");
         fs::create_dir_all(layout.root()).at(layout.root())?;
         let part = layout.root().join("settings.json.part");
-        let json = serde_json::to_string_pretty(self).map_err(|e| Error::Other(e.to_string()))?;
+        let stored = StoredSettings {
+            api_base: (self.api_base != DEFAULT_API_BASE).then(|| self.api_base.clone()),
+            optional: self.optional.clone(),
+        };
+        let json =
+            serde_json::to_string_pretty(&stored).map_err(|e| Error::Other(e.to_string()))?;
         fs::write(&part, json).at(&part)?;
         fs::rename(&part, &file).at(&file)?;
         Ok(())
+    }
+
+    pub fn reset_api_base(&mut self) {
+        self.api_base = DEFAULT_API_BASE.to_string();
     }
 
     pub fn set_api_base(&mut self, value: &str) -> Result<()> {
@@ -91,5 +113,54 @@ mod tests {
         assert!(normalize_api_base("ftp://x").is_err());
         assert!(normalize_api_base("http://").is_err());
         assert!(normalize_api_base("http://a b").is_err());
+    }
+
+    fn temp_layout(name: &str) -> Layout {
+        let dir = std::env::temp_dir().join(format!("gt-settings-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        Layout::new(dir)
+    }
+
+    #[test]
+    fn default_address_is_not_stored() {
+        let layout = temp_layout("default");
+        let mut settings = Settings::default();
+        settings.set_optional("a", "mods/x.jar", true);
+        settings.save(&layout).unwrap();
+        let json = fs::read_to_string(layout.root().join("settings.json")).unwrap();
+        assert!(!json.contains("api_base"));
+        assert_eq!(Settings::load(&layout).api_base, DEFAULT_API_BASE);
+        let _ = fs::remove_dir_all(layout.root());
+    }
+
+    #[test]
+    fn custom_address_is_stored_and_reset_drops_it() {
+        let layout = temp_layout("custom");
+        let mut settings = Settings::default();
+        settings.set_api_base("https://other.example.com/").unwrap();
+        settings.save(&layout).unwrap();
+        assert_eq!(
+            Settings::load(&layout).api_base,
+            "https://other.example.com"
+        );
+        let mut loaded = Settings::load(&layout);
+        loaded.reset_api_base();
+        loaded.save(&layout).unwrap();
+        let json = fs::read_to_string(layout.root().join("settings.json")).unwrap();
+        assert!(!json.contains("api_base"));
+        let _ = fs::remove_dir_all(layout.root());
+    }
+
+    #[test]
+    fn old_file_with_explicit_address_keeps_working() {
+        let layout = temp_layout("old");
+        fs::create_dir_all(layout.root()).unwrap();
+        fs::write(
+            layout.root().join("settings.json"),
+            r#"{"api_base":"http://localhost:8010","optional":{}}"#,
+        )
+        .unwrap();
+        assert_eq!(Settings::load(&layout).api_base, "http://localhost:8010");
+        let _ = fs::remove_dir_all(layout.root());
     }
 }

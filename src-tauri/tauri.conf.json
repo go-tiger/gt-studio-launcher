@@ -1,19 +1,60 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "GT Launcher",
-  "version": "0.0.0",
+  "productName": "GT Studio Launcher",
   "identifier": "dev.gotiger.launcher",
   "build": {
     "frontendDist": "../ui/dist",
     "devUrl": "http://localhost:1420",
-    "beforeDevCommand": "npm --prefix ../ui run dev",
-    "beforeBuildCommand": "npm --prefix ../ui run build"
+    "beforeDevCommand": "npm --prefix ../ui run dev"
   },
   "app": {
     "windows": [
-      { "title": "GT Launcher", "width": 1200, "height": 740, "minWidth": 900, "minHeight": 600 }
+      {
+        "title": "GT Studio Launcher",
+        "width": 1200,
+        "height": 740,
+        "minWidth": 900,
+        "minHeight": 600
+      }
     ],
-    "security": { "csp": null }
+    "security": {
+      "csp": null
+    }
   },
-  "bundle": { "active": false, "targets": "all", "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"] }
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "createUpdaterArtifacts": true,
+    "publisher": "GT Studio",
+    "shortDescription": "GT Studio 스트리머 서버용 마인크래프트 런처",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "languages": [
+          "Korean",
+          "English"
+        ]
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg1N0MyQTU3ODQxRTQ1OEYKUldTUFJSNkVWeXA4aFVoVndqMlJNaEVWc0pWTVlwaGhROW5Ub3JTUTdUM3UwNGVzbzlGTUZJOFUK",
+      "endpoints": [
+        "https://github.com/go-tiger/gt-studio-launcher/releases/latest/download/latest.json"
+      ]
+    }
+  }
 }
