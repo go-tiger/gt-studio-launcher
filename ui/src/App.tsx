@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { getVersion } from '@tauri-apps/api/app';
 import AccountView from './components/AccountView';
 import Home from './components/Home';
 import LogPanel from './components/LogPanel';
@@ -6,15 +7,23 @@ import ModsPanel from './components/ModsPanel';
 import ServersView from './components/ServersView';
 import SettingsView from './components/SettingsView';
 import Sidebar, { type View } from './components/Sidebar';
+import UpdateBanner from './components/UpdateBanner';
 import { useLauncher } from './useLauncher';
+import { useUpdater } from './useUpdater';
 
 export function App() {
   const launcher = useLauncher();
+  const updater = useUpdater();
+  const [appVersion, setAppVersion] = useState('');
   const [view, setView] = useState<View>('home');
   const [logOpen, setLogOpen] = useState(false);
   const [modsOpen, setModsOpen] = useState(false);
 
   const { servers, selected, accounts, uuid, play, error } = launcher;
+
+  useEffect(() => {
+    getVersion().then(setAppVersion).catch(() => undefined);
+  }, []);
   const account = accounts.find((a) => a.uuid === uuid) ?? null;
   const notes = [servers?.from_cache ? '오프라인, 마지막으로 받은 목록' : '', servers?.warning ?? ''].filter(Boolean);
 
@@ -27,6 +36,7 @@ export function App() {
     <div className="app">
       <Sidebar view={view} onView={setView} username={account?.username ?? null} />
       <main className="stage">
+        <UpdateBanner state={updater.state} blocked={play.phase !== 'idle'} onInstall={() => void updater.install()} />
         {error && (
           <div className="toast" role="alert">
             <span>{error}</span>
@@ -99,7 +109,19 @@ export function App() {
           />
         )}
 
-        {view === 'settings' && <SettingsView settings={launcher.settings} onSave={(base) => void launcher.saveApiBase(base)} />}
+        {view === 'settings' && (
+          <SettingsView
+            settings={launcher.settings}
+            defaultApiBase={launcher.defaultApiBase}
+            appVersion={appVersion}
+            update={updater.state}
+            updateBlocked={play.phase !== 'idle'}
+            onSave={(base) => void launcher.saveApiBase(base)}
+            onReset={() => void launcher.resetApiBase()}
+            onCheckUpdate={() => void updater.checkNow(false)}
+            onInstallUpdate={() => void updater.install()}
+          />
+        )}
       </main>
     </div>
   );

@@ -27,6 +27,7 @@ function savedSlug(): string {
 
 export function useLauncher() {
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [defaultApiBase, setDefaultApiBase] = useState('');
   const [servers, setServers] = useState<Fetched<ServerListItem[]> | null>(null);
   const [loadingServers, setLoadingServers] = useState(true);
   const [accounts, setAccounts] = useState<AccountInfo[]>([]);
@@ -75,6 +76,7 @@ export function useLauncher() {
 
   useEffect(() => {
     api.getSettings().then(setSettings).catch((e) => setError(String(e)));
+    api.defaultApiBase().then(setDefaultApiBase).catch(() => undefined);
     void loadAccounts();
   }, [loadAccounts]);
 
@@ -196,8 +198,19 @@ export function useLauncher() {
     [loadServers, uuid],
   );
 
+  const resetApiBase = useCallback(async () => {
+    try {
+      setSettings(await api.resetApiBase());
+      await loadServers(uuid);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, [loadServers, uuid]);
+
   return {
     settings,
+    defaultApiBase,
+    resetApiBase,
     setSettings,
     servers,
     list,

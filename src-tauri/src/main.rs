@@ -76,6 +76,19 @@ fn set_api_base(state: State<'_, AppState>, base: String) -> Result<Settings, St
 }
 
 #[tauri::command]
+fn default_api_base() -> &'static str {
+    gt_core::settings::DEFAULT_API_BASE
+}
+
+#[tauri::command]
+fn reset_api_base(state: State<'_, AppState>) -> Result<Settings, String> {
+    let mut settings = state.settings.lock().unwrap();
+    settings.reset_api_base();
+    settings.save(&state.layout).map_err(text)?;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
 fn set_optional(
     state: State<'_, AppState>,
     slug: String,
@@ -212,6 +225,8 @@ fn stop_game(state: State<'_, AppState>) {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let layout = Layout::new(app.path().app_data_dir()?);
             let settings = Settings::load(&layout);
@@ -228,6 +243,8 @@ fn main() {
             app_name,
             get_settings,
             set_api_base,
+            default_api_base,
+            reset_api_base,
             set_optional,
             list_servers,
             get_manifest,
