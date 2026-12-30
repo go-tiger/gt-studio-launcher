@@ -1,0 +1,290 @@
+use std::fs::{self, File};
+use std::path::PathBuf;
+use std::process::{Child, ExitStatus, Stdio};
+
+use portablemc::base::{self, JvmPolicy};
+use portablemc::{fabric, forge, moj};
+use serde::Serialize;
+
+use crate::auth::Session;
+use crate::error::{Error, IoContext, Result};
+use crate::layout::Layout;
+use crate::manifest::{LoaderKind, Manifest};
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum GameEvent {
+    Step {
+        name: String,
+    },
+    Download {
+        count: u32,
+        total_count: u32,
+        size: u32,
+        total_size: u32,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum JvmChoice {
+    #[default]
+    MojangThenSystem,
+    Mojang,
+    System,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LaunchOptions {
+    pub auto_join: bool,
+    pub jvm: JvmChoice,
+}
+
+pub struct RunningGame {
+    child: Child,
+    pub log_file: PathBuf,
+}
+
+impl RunningGame {
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    pub fn try_wait(&mut self) -> Result<Option<ExitStatus>> {
+        self.child.try_wait().at(&self.log_file)
+    }
+
+    pub fn wait(&mut self) -> Result<ExitStatus> {
+        self.child.wait().at(&self.log_file)
+    }
+
+    pub fn kill(&mut self) -> Result<()> {
+        self.child.kill().at(&self.log_file)?;
+        self.child.wait().at(&self.log_file)?;
+        Ok(())
+    }
+}
+
+struct Events<F: FnMut(GameEvent)>(F);
+
+impl<F: FnMut(GameEvent)> Events<F> {
+    fn step(&mut self, name: &str) {
+        (self.0)(GameEvent::Step {
+            name: name.to_string(),
+        });
+    }
+}
+
+impl<F: FnMut(GameEvent)> base::Handler for Events<F> {
+    fn on_event(&mut self, event: base::Event) {
+        match event {
+            base::Event::LoadedHierarchy { .. } => self.step("게임 버전 정보를 읽었습니다"),
+            base::Event::LoadJvm { .. } => self.step("Java를 확인하는 중"),
+            base::Event::LoadedJvm { .. } => self.step("Java 준비 완료"),
+            base::Event::LoadedAssets { .. } => self.step("에셋 목록을 읽었습니다"),
+            base::Event::VerifiedAssets { .. } => self.step("에셋 확인 완료"),
+            base::Event::DownloadResources { .. } => self.step("게임 파일을 받는 중"),
+            base::Event::DownloadedResources => self.step("게임 파일 받기 완료"),
+            base::Event::DownloadProgress {
+                count,
+                total_count,
+                size,
+                total_size,
+            } => (self.0)(GameEvent::Download {
+                count,
+                total_count,
+                size,
+                total_size,
+            }),
+            _ => {}
+        }
+    }
+}
+
+impl<F: FnMut(GameEvent)> moj::Handler for Events<F> {
+    fn on_event(&mut self, event: moj::Event) {
+        match event {
+            moj::Event::Base(event) => base::Handler::on_event(self, event),
+            moj::Event::FetchVersion { .. } => self.step("게임 버전을 가져오는 중"),
+            _ => {}
+        }
+    }
+}
+
+impl<F: FnMut(GameEvent)> fabric::Handler for Events<F> {
+    fn on_event(&mut self, event: fabric::Event) {
+        match event {
+            fabric::Event::Mojang(event) => moj::Handler::on_event(self, event),
+            fabric::Event::FetchVersion { .. } => self.step("Fabric 로더 정보를 가져오는 중"),
+            _ => {}
+        }
+    }
+}
+
+impl<F: FnMut(GameEvent)> forge::Handler for Events<F> {
+    fn on_event(&mut self, event: forge::Event) {
+        match event {
+            forge::Event::Mojang(event) => moj::Handler::on_event(self, event),
+            forge::Event::FetchInstaller { .. } => self.step("로더 설치 파일을 받는 중"),
+            forge::Event::InstallingGame => self.step("로더 설치를 위해 게임을 준비하는 중"),
+            forge::Event::RunInstallerProcessor { .. } => self.step("로더를 설치하는 중"),
+            forge::Event::Installed => self.step("로더 설치 완료"),
+            _ => {}
+        }
+    }
+}
+
+pub fn parse_address(address: &str) -> Option<(String, u16)> {
+    let address = address.trim();
+    if address.is_empty() {
+        return None;
+    }
+    match address.rsplit_once(':') {
+        Some((host, port)) if !host.is_empty() => Some((host.to_string(), port.parse().ok()?)),
+        Some(_) => None,
+        None => Some((address.to_string(), 25565)),
+    }
+}
+
+pub fn forge_version_name(manifest: &Manifest) -> String {
+    let loader = &manifest.game.loader;
+    match loader.kind {
+        LoaderKind::Forge => format!("{}-{}", manifest.game.minecraft_version, loader.version),
+        _ => loader.version.clone(),
+    }
+}
+
+fn configure(
+    installer: &mut moj::Installer,
+    layout: &Layout,
+    manifest: &Manifest,
+    session: &Session,
+    options: &LaunchOptions,
+) -> Result<()> {
+    let game_dir = layout.game_dir(&manifest.server.slug)?;
+    fs::create_dir_all(&game_dir).at(&game_dir)?;
+    let policy = match options.jvm {
+        JvmChoice::MojangThenSystem => JvmPolicy::MojangThenSystem,
+        JvmChoice::Mojang => JvmPolicy::Mojang,
+        JvmChoice::System => JvmPolicy::System,
+    };
+    let base = installer.base_mut();
+    base.set_main_dir(layout.main_dir());
+    base.set_mc_dir(game_dir);
+    base.set_jvm_policy(policy);
+    installer.set_resolution(1280, 720);
+    installer.set_auth_msa(&session.account);
+    if options.auto_join
+        && let Some((host, port)) = manifest.server.address.as_deref().and_then(parse_address)
+    {
+        installer.set_quick_play(moj::QuickPlay::Multiplayer { host, port });
+    }
+    Ok(())
+}
+
+fn memory_args(manifest: &Manifest) -> Vec<String> {
+    let mut args = Vec::new();
+    if let Some(min) = manifest.memory.min_mb {
+        args.push(format!("-Xms{min}M"));
+    }
+    if let Some(max) = manifest.memory.max_mb {
+        args.push(format!("-Xmx{max}M"));
+    }
+    args
+}
+
+pub fn prepare(
+    layout: &Layout,
+    manifest: &Manifest,
+    session: &Session,
+    options: &LaunchOptions,
+    on_event: impl FnMut(GameEvent),
+) -> Result<base::Game> {
+    let mut events = Events(on_event);
+    events.step("게임 설치를 확인하는 중");
+    let game_version = manifest.game.minecraft_version.clone();
+    let loader = &manifest.game.loader;
+    let mut game = match loader.kind {
+        LoaderKind::Fabric => {
+            let mut installer = fabric::Installer::new(
+                fabric::Loader::Fabric,
+                fabric::GameVersion::Name(game_version),
+                fabric::LoaderVersion::Name(loader.version.clone()),
+            );
+            configure(installer.mojang_mut(), layout, manifest, session, options)?;
+            installer
+                .install(&mut events)
+                .map_err(|e| Error::Other(chain(&e)))?
+        }
+        LoaderKind::Forge | LoaderKind::NeoForge => {
+            let kind = if loader.kind == LoaderKind::Forge {
+                forge::Loader::Forge
+            } else {
+                forge::Loader::NeoForge
+            };
+            let mut installer =
+                forge::Installer::new(kind, forge::Version::Name(forge_version_name(manifest)));
+            configure(installer.mojang_mut(), layout, manifest, session, options)?;
+            installer
+                .install(&mut events)
+                .map_err(|e| Error::Other(chain(&e)))?
+        }
+    };
+    for (index, arg) in memory_args(manifest).into_iter().enumerate() {
+        game.jvm_args.insert(index, arg);
+    }
+    Ok(game)
+}
+
+pub fn launch(
+    layout: &Layout,
+    manifest: &Manifest,
+    session: &Session,
+    options: &LaunchOptions,
+    on_event: impl FnMut(GameEvent),
+) -> Result<RunningGame> {
+    let game = prepare(layout, manifest, session, options, on_event)?;
+    let game_dir = layout.game_dir(&manifest.server.slug)?;
+    let log_file = game_dir.parent().unwrap_or(&game_dir).join("last-run.log");
+    let out = File::create(&log_file).at(&log_file)?;
+    let err = out.try_clone().at(&log_file)?;
+    let mut command = game.command();
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(out))
+        .stderr(Stdio::from(err));
+    let child = command
+        .spawn()
+        .map_err(|e| Error::Other(format!("게임을 시작하지 못했습니다: {e}")))?;
+    Ok(RunningGame { child, log_file })
+}
+
+fn chain(error: &dyn std::error::Error) -> String {
+    let mut message = error.to_string();
+    let mut source = error.source();
+    while let Some(inner) = source {
+        message.push_str(": ");
+        message.push_str(&inner.to_string());
+        source = inner.source();
+    }
+    message
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_addresses() {
+        assert_eq!(
+            parse_address("play.example.com"),
+            Some(("play.example.com".into(), 25565))
+        );
+        assert_eq!(
+            parse_address("127.0.0.1:25611"),
+            Some(("127.0.0.1".into(), 25611))
+        );
+        assert_eq!(parse_address(""), None);
+        assert_eq!(parse_address("host:abc"), None);
+        assert_eq!(parse_address(":25565"), None);
+    }
+}
