@@ -1,0 +1,226 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  api,
+  onLauncherEvent,
+  type AccountInfo,
+  type Fetched,
+  type LoginPrompt,
+  type ServerListItem,
+  type Settings,
+  type UiEvent,
+} from './api';
+import { percentOf } from './lib';
+
+export type PlayState =
+  | { phase: 'idle' }
+  | { phase: 'preparing' | 'running'; slug: string; label: string; percent: number | null };
+
+const SELECTED_KEY = 'gt-launcher:selected';
+
+function savedSlug(): string {
+  try {
+    return localStorage.getItem(SELECTED_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function useLauncher() {
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [servers, setServers] = useState<Fetched<ServerListItem[]> | null>(null);
+  const [loadingServers, setLoadingServers] = useState(true);
+  const [accounts, setAccounts] = useState<AccountInfo[]>([]);
+  const [accountsReady, setAccountsReady] = useState(false);
+  const [uuid, setUuid] = useState('');
+  const [slug, setSlug] = useState(savedSlug);
+  const [prompt, setPrompt] = useState<LoginPrompt | null>(null);
+  const [play, setPlay] = useState<PlayState>({ phase: 'idle' });
+  const [logs, setLogs] = useState<string[]>([]);
+  const [error, setError] = useState('');
+  const request = useRef(0);
+  const playing = useRef('');
+
+  const log = useCallback((line: string) => {
+    setLogs((prev) => [...prev.slice(-199), line]);
+  }, []);
+
+  const loadAccounts = useCallback(async () => {
+    try {
+      const list = await api.accounts();
+      setAccounts(list);
+      setUuid((current) => (list.some((a) => a.uuid === current) ? current : (list[0]?.uuid ?? '')));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setAccountsReady(true);
+    }
+  }, []);
+
+  const loadServers = useCallback(async (forUuid: string) => {
+    const id = ++request.current;
+    setLoadingServers(true);
+    try {
+      const fetched = await api.listServers(forUuid || null);
+      if (id !== request.current) return;
+      setServers(fetched);
+      setError('');
+    } catch (e) {
+      if (id !== request.current) return;
+      setServers(null);
+      setError(String(e));
+    } finally {
+      if (id === request.current) setLoadingServers(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    api.getSettings().then(setSettings).catch((e) => setError(String(e)));
+    void loadAccounts();
+  }, [loadAccounts]);
+
+  useEffect(() => {
+    if (!accountsReady) return;
+    void loadServers(uuid);
+  }, [accountsReady, uuid, loadServers]);
+
+  useEffect(() => {
+    const handle = (event: UiEvent) => {
+      if (event.kind === 'login') {
+        setPrompt(null);
+        if (event.error) setError(event.error);
+        else log(`로그인: ${event.account?.username ?? ''}`);
+        void loadAccounts();
+      } else if (event.kind === 'idle') {
+        playing.current = '';
+        setPlay({ phase: 'idle' });
+        if (event.error) {
+          setError(event.error);
+          log(`오류: ${event.error}`);
+        }
+      } else {
+        const ev = event.event;
+        const current = playing.current;
+        const next = (label: string, percent: number | null, phase: 'preparing' | 'running' = 'preparing') =>
+          setPlay({ phase, slug: current, label, percent });
+        if (ev.kind === 'phase') {
+          next(ev.name, null);
+          log(ev.name);
+        } else if (ev.kind === 'sync') {
+          const sync = ev.event;
+          if (sync.kind === 'download') {
+            next(`모드 받는 중 ${sync.count}/${sync.total_count}`, percentOf(sync.size, sync.total_size));
+          } else if (sync.kind === 'verifying') {
+            next('파일 확인 중', percentOf(sync.done, sync.total));
+          }
+        } else if (ev.kind === 'game') {
+          const game = ev.event;
+          if (game.kind === 'step') {
+            next(game.name, null);
+            log(game.name);
+          } else {
+            next(`게임 파일 ${game.count}/${game.total_count}`, percentOf(game.size, game.total_size));
+          }
+        } else if (ev.kind === 'started') {
+          next('게임 실행 중', null, 'running');
+          log(`게임 시작 (pid ${ev.pid})`);
+        } else {
+          log(ev.success ? '게임이 종료되었습니다' : `게임이 비정상 종료되었습니다 (${ev.code ?? '?'})`);
+        }
+      }
+    };
+    const unlisten = onLauncherEvent(handle);
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, [log, loadAccounts]);
+
+  const list = servers?.value ?? [];
+  const selected = list.find((item) => item.server.slug === slug) ?? list[0] ?? null;
+
+  const selectSlug = useCallback((next: string) => {
+    setSlug(next);
+    try {
+      localStorage.setItem(SELECTED_KEY, next);
+    } catch {
+      return;
+    }
+  }, []);
+
+  const startPlay = useCallback(
+    async (target: string) => {
+      setError('');
+      setLogs([]);
+      playing.current = target;
+      setPlay({ phase: 'preparing', slug: target, label: '준비 중', percent: null });
+      try {
+        await api.play(target, uuid);
+      } catch (e) {
+        playing.current = '';
+        setPlay({ phase: 'idle' });
+        setError(String(e));
+      }
+    },
+    [uuid],
+  );
+
+  const startLogin = useCallback(async () => {
+    setError('');
+    try {
+      setPrompt(await api.beginLogin());
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  const logout = useCallback(
+    async (target: string) => {
+      try {
+        await api.logout(target);
+      } catch (e) {
+        setError(String(e));
+      }
+      await loadAccounts();
+    },
+    [loadAccounts],
+  );
+
+  const saveApiBase = useCallback(
+    async (base: string) => {
+      try {
+        setSettings(await api.setApiBase(base));
+        await loadServers(uuid);
+      } catch (e) {
+        setError(String(e));
+      }
+    },
+    [loadServers, uuid],
+  );
+
+  return {
+    settings,
+    setSettings,
+    servers,
+    list,
+    selected,
+    loadingServers,
+    accounts,
+    uuid,
+    setUuid,
+    prompt,
+    dismissPrompt: () => setPrompt(null),
+    play,
+    logs,
+    clearLogs: () => setLogs([]),
+    error,
+    setError,
+    selectSlug,
+    startPlay,
+    stop: () => void api.stop(),
+    startLogin,
+    logout,
+    saveApiBase,
+    refresh: () => loadServers(uuid),
+  };
+}
+
+export type Launcher = ReturnType<typeof useLauncher>;
