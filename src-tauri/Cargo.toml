@@ -11,3 +11,6 @@ tauri-build = "2"
 gt-core = { path = "../crates/core" }
 tauri = "2"
 serde = { version = "1", features = ["derive"] }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

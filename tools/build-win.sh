@@ -7,4 +7,9 @@ export RC_x86_64_pc_windows_gnu="$here/tools/windres-zig.sh"
 cd "$here"
 npm --prefix ui run build
 touch src-tauri/src/main.rs
-cargo zigbuild --release --target x86_64-pc-windows-gnu -p "${1:-gt-launcher}"
+package="${1:-gt-launcher}"
+features=()
+if [ "$package" = "gt-launcher" ]; then
+  features=(--features custom-protocol)
+fi
+cargo zigbuild --release --target x86_64-pc-windows-gnu -p "$package" "${features[@]}"
