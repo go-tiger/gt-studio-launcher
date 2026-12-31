@@ -956,6 +956,10 @@ p {
   background: var(--accent);
   color: var(--accent-ink);
 }
+.card-badge.update {
+  background: #1f2a44;
+  color: #9bb7ff;
+}
 .status-line {
   font-size: 14px;
   padding: 8px 12px;

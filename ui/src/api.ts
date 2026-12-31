@@ -59,7 +59,7 @@ export type Manifest = {
   files: ManifestFile[];
 };
 
-export type ServerList = Fetched<ServerListItem[]> & { new_slugs: string[] };
+export type ServerList = Fetched<ServerListItem[]> & { new_slugs: string[]; synced: Record<string, number> };
 
 export type Fetched<T> = {
   value: T;
@@ -134,6 +134,8 @@ export const api = {
   beginLogin: () => invoke<LoginPrompt>('begin_login'),
   play: (slug: string, uuid: string) =>
     invoke<void>('play_server', { slug, uuid }),
+  updateServer: (slug: string, uuid: string) =>
+    invoke<void>('update_server', { slug, uuid }),
   stop: () => invoke<void>('stop_game'),
   listLogs: (slug: string) => invoke<LogFile[]>('list_logs', { slug }),
   readLog: (slug: string, kind: LogKind, name: string) =>

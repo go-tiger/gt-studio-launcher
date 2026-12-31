@@ -16,6 +16,7 @@ use gt_core::memory;
 use gt_core::play::{PlayEvent, PlayRequest, play};
 use gt_core::seen;
 use gt_core::settings::Settings;
+use gt_core::synced;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -138,6 +139,7 @@ struct ServerList {
     #[serde(flatten)]
     fetched: Fetched<Vec<ServerListItem>>,
     new_slugs: Vec<String>,
+    synced: std::collections::HashMap<String, u32>,
 }
 
 #[tauri::command]
@@ -149,8 +151,7 @@ async fn list_servers(
     let settings = settings_of(&state);
     let members = state.members.clone();
     blocking(move || {
-        let fetched =
-            Catalog::new(&layout, &settings, &members).servers(uuid.as_deref())?;
+        let fetched = Catalog::new(&layout, &settings, &members).servers(uuid.as_deref())?;
         let trusted = !fetched.from_cache && fetched.warning.is_none();
         let new_slugs = if trusted {
             let slugs: Vec<String> = fetched
@@ -163,7 +164,17 @@ async fn list_servers(
         } else {
             Vec::new()
         };
-        Ok(ServerList { fetched, new_slugs })
+        let slugs: Vec<String> = fetched
+            .value
+            .iter()
+            .map(|item| item.server.slug.clone())
+            .collect();
+        let synced = synced::known_or_installed(&layout, &settings.api_base, &slugs);
+        Ok(ServerList {
+            fetched,
+            new_slugs,
+            synced,
+        })
     })
     .await
 }
@@ -230,12 +241,12 @@ async fn begin_login(app: AppHandle, state: State<'_, AppState>) -> Result<Login
     Ok(prompt)
 }
 
-#[tauri::command]
-fn play_server(
+fn start_play(
     app: AppHandle,
     state: State<'_, AppState>,
     slug: String,
     uuid: String,
+    launch: bool,
 ) -> Result<(), String> {
     let cancel = Arc::new(AtomicBool::new(false));
     {
@@ -253,7 +264,7 @@ fn play_server(
         slug,
         uuid,
         auto_join: true,
-        launch: true,
+        launch,
     };
     std::thread::spawn(move || {
         let emitter = app.clone();
@@ -269,6 +280,26 @@ fn play_server(
         let _ = app.emit(EVENT, UiEvent::Idle { error });
     });
     Ok(())
+}
+
+#[tauri::command]
+fn play_server(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    slug: String,
+    uuid: String,
+) -> Result<(), String> {
+    start_play(app, state, slug, uuid, true)
+}
+
+#[tauri::command]
+fn update_server(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    slug: String,
+    uuid: String,
+) -> Result<(), String> {
+    start_play(app, state, slug, uuid, false)
 }
 
 #[tauri::command]
@@ -296,7 +327,11 @@ async fn read_log(
 }
 
 #[tauri::command]
-fn open_logs_folder(app: AppHandle, state: State<'_, AppState>, slug: String) -> Result<(), String> {
+fn open_logs_folder(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    slug: String,
+) -> Result<(), String> {
     let path = diagnostics::folder(&state.layout, &slug).map_err(text)?;
     app.opener()
         .open_path(path.to_string_lossy().into_owned(), None::<&str>)
@@ -337,6 +372,7 @@ fn main() {
             logout,
             begin_login,
             play_server,
+            update_server,
             stop_game,
             list_logs,
             read_log,

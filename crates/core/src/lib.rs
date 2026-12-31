@@ -19,5 +19,6 @@ pub mod secrets;
 pub mod seen;
 pub mod settings;
 pub mod sync;
+pub mod synced;
 
 pub const APP_NAME: &str = "GT Studio Launcher";

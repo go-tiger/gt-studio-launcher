@@ -79,7 +79,9 @@ export function App() {
               hasAccount={accounts.length > 0}
               logOpen={logOpen}
               onError={launcher.setError}
+              synced={launcher.synced}
               onPlay={(slug) => void launcher.startPlay(slug)}
+              onUpdate={(slug) => void launcher.startUpdate(slug)}
               onStop={launcher.stop}
               onLogin={login}
               onRefresh={() => void launcher.refresh()}
@@ -108,6 +110,7 @@ export function App() {
             servers={servers}
             selectedSlug={selected?.server.slug ?? null}
             newSlugs={launcher.newSlugs}
+            synced={launcher.synced}
             loading={launcher.loadingServers}
             onPick={(slug) => {
               launcher.selectSlug(slug);

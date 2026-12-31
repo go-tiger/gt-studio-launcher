@@ -11,6 +11,11 @@ export function versionText(item: ServerListItem): string {
   return `${item.game.minecraftVersion}, ${LOADER_NAMES[item.game.loader.type]}`;
 }
 
+export function needsUpdate(item: ServerListItem, synced: Record<string, number>): boolean {
+  const known = synced[item.server.slug];
+  return known !== undefined && known < item.revision && item.status !== 'closed';
+}
+
 export type Theme = { glow: string; bg: string };
 
 const THEMES: Theme[] = [

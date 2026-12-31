@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type ServerListItem } from '../api';
 import type { PlayState } from '../useLauncher';
-import { openLink, webUrl } from '../lib';
+import { needsUpdate, openLink, webUrl } from '../lib';
 import HeroArt from './HeroArt';
 
 type Props = {
@@ -13,7 +13,9 @@ type Props = {
   play: PlayState;
   hasAccount: boolean;
   logOpen: boolean;
+  synced: Record<string, number>;
   onPlay: (slug: string) => void;
+  onUpdate: (slug: string) => void;
   onError: (message: string) => void;
   onStop: () => void;
   onLogin: () => void;
@@ -87,6 +89,8 @@ export default function Home(props: Props) {
     action = { label: '로그인', onClick: props.onLogin };
   } else if (selected.status === 'closed') {
     action = { label: '종료된 서버', onClick: () => undefined, disabled: true };
+  } else if (needsUpdate(selected, props.synced)) {
+    action = { label: '업데이트', onClick: () => props.onUpdate(server.slug) };
   } else {
     action = { label: '플레이', onClick: () => props.onPlay(server.slug) };
   }

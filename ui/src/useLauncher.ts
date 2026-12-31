@@ -86,6 +86,12 @@ export function useLauncher() {
     void loadServers(uuid);
   }, [accountsReady, uuid, loadServers]);
 
+  const lastPhase = useRef<PlayState['phase']>('idle');
+  useEffect(() => {
+    if (lastPhase.current !== 'idle' && play.phase === 'idle' && accountsReady) void loadServers(uuid);
+    lastPhase.current = play.phase;
+  }, [play.phase, accountsReady, uuid, loadServers]);
+
   useEffect(() => {
     const handle = (event: UiEvent) => {
       if (event.kind === 'login') {
@@ -137,6 +143,7 @@ export function useLauncher() {
     };
   }, [log, loadAccounts]);
 
+  const synced = servers?.synced ?? {};
   const list = servers?.value ?? [];
   const selected = list.find((item) => item.server.slug === slug) ?? list[0] ?? null;
 
@@ -150,13 +157,13 @@ export function useLauncher() {
   }, []);
 
   const startPlay = useCallback(
-    async (target: string) => {
+    async (target: string, updateOnly = false) => {
       setError('');
       setLogs([]);
       playing.current = target;
       setPlay({ phase: 'preparing', slug: target, label: '준비 중', percent: null });
       try {
-        await api.play(target, uuid);
+        await (updateOnly ? api.updateServer(target, uuid) : api.play(target, uuid));
       } catch (e) {
         playing.current = '';
         setPlay({ phase: 'idle' });
@@ -218,6 +225,7 @@ export function useLauncher() {
     selected,
     loadingServers,
     newSlugs,
+    synced,
     dismissNew: () => setNewSlugs([]),
     accounts,
     uuid,
@@ -231,6 +239,7 @@ export function useLauncher() {
     setError,
     selectSlug,
     startPlay,
+    startUpdate: (target: string) => startPlay(target, true),
     stop: () => void api.stop(),
     startLogin,
     logout,

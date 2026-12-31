@@ -14,6 +14,7 @@ use crate::manifest::ServerStatus;
 use crate::members::MembersAuth;
 use crate::settings::Settings;
 use crate::sync::{SyncEvent, SyncOptions, sync};
+use crate::synced;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -91,6 +92,7 @@ pub fn play(
     sync(layout, &manifest, &options, |event| {
         on_event(PlayEvent::Sync { event });
     })?;
+    let _ = synced::record(layout, &settings.api_base, &request.slug, manifest.revision);
     check(cancel)?;
 
     if !request.launch {

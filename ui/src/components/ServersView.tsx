@@ -1,4 +1,5 @@
 import type { Fetched, ServerListItem } from '../api';
+import { needsUpdate } from '../lib';
 import { RefreshIcon } from './icons';
 import ServerCard from './ServerCard';
 
@@ -6,12 +7,13 @@ type Props = {
   servers: Fetched<ServerListItem[]> | null;
   selectedSlug: string | null;
   newSlugs?: string[];
+  synced?: Record<string, number>;
   loading: boolean;
   onPick: (slug: string) => void;
   onRefresh: () => void;
 };
 
-export default function ServersView({ servers, selectedSlug, newSlugs = [], loading, onPick, onRefresh }: Props) {
+export default function ServersView({ servers, selectedSlug, newSlugs = [], synced = {}, loading, onPick, onRefresh }: Props) {
   const list = servers?.value ?? [];
   return (
     <div className="page">
@@ -32,6 +34,7 @@ export default function ServersView({ servers, selectedSlug, newSlugs = [], load
             item={item}
             large
             isNew={newSlugs.includes(item.server.slug)}
+            update={needsUpdate(item, synced)}
             selected={item.server.slug === selectedSlug}
             onPick={() => onPick(item.server.slug)}
           />
