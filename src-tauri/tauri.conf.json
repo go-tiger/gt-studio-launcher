@@ -11,6 +11,7 @@
     "windows": [
       {
         "title": "GT Studio Launcher",
+        "decorations": false,
         "width": 1200,
         "height": 740,
         "minWidth": 900,

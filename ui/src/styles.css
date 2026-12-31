@@ -53,9 +53,84 @@ p {
   gap: 8px;
 }
 
-.app {
+.frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.titlebar {
+  flex: none;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line2);
+  user-select: none;
+}
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+}
+.titlebar-logo {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 900;
+  font-size: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.titlebar-name {
+  font-size: 12px;
+  color: var(--muted);
+}
+.titlebar-controls {
   display: flex;
   height: 100%;
+  flex: none;
+}
+.titlebar-controls button {
+  width: 46px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.titlebar-controls button:hover {
+  background: var(--panel2);
+  color: var(--text);
+}
+.titlebar-controls button.close:hover {
+  background: #e5484d;
+  color: #fff;
+}
+.titlebar-controls button:focus-visible {
+  outline-offset: -2px;
+}
+.titlebar-controls svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+.app {
+  display: flex;
+  flex: 1;
+  min-height: 0;
   background: var(--panel);
 }
 .sidebar {
