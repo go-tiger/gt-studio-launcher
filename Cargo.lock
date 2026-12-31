@@ -1496,7 +1496,7 @@ dependencies = [
 
 [[package]]
 name = "gt-cli"
-version = "26.12.2"
+version = "26.12.3"
 dependencies = [
  "gt-core",
  "serde_json",
@@ -1504,7 +1504,7 @@ dependencies = [
 
 [[package]]
 name = "gt-core"
-version = "26.12.2"
+version = "26.12.3"
 dependencies = [
  "base64 0.22.1",
  "keyring",
@@ -1519,7 +1519,7 @@ dependencies = [
 
 [[package]]
 name = "gt-launcher"
-version = "26.12.2"
+version = "26.12.3"
 dependencies = [
  "gt-core",
  "serde",
