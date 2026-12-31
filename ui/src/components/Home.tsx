@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type ServerListItem } from '../api';
 import type { PlayState } from '../useLauncher';
-import { initialOf, openLink, webUrl } from '../lib';
+import { openLink, webUrl } from '../lib';
 import HeroArt from './HeroArt';
 
 type Props = {
@@ -124,10 +124,8 @@ export default function Home(props: Props) {
           </div>
         )}
         <div className="title-row">
-          {icon && iconFailed !== icon ? (
+          {icon && iconFailed !== icon && (
             <img className="title-icon" src={icon} alt="" onError={() => setIconFailed(icon)} />
-          ) : (
-            <span className="title-icon fallback">{initialOf(server.name)}</span>
           )}
           <h1 className={server.name.length > 16 ? 'long' : undefined} title={server.name}>{server.name}</h1>
         </div>
@@ -142,9 +140,8 @@ export default function Home(props: Props) {
           </p>
         )}
         {server.description && <p className="sub">{server.description}</p>}
-        {(server.address || server.discordUrl || server.homepageUrl) && (
+        {(server.discordUrl || server.homepageUrl) && (
           <div className="links">
-            {server.address && <span className="addr">{server.address}</span>}
             {server.discordUrl && (
               <button type="button" className="link" onClick={() => openLink(server.discordUrl)}>
                 디스코드
