@@ -8,6 +8,15 @@ use crate::paths::{is_safe_rel_path, is_safe_slug};
 
 pub const SUPPORTED_FORMAT: u32 = 1;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerStatus {
+    #[default]
+    Open,
+    Preparing,
+    Closed,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Manifest {
@@ -19,6 +28,10 @@ pub struct Manifest {
     pub memory: ManifestMemory,
     pub managed_dirs: Vec<String>,
     pub files: Vec<ManifestFile>,
+    #[serde(default)]
+    pub status: ServerStatus,
+    #[serde(default)]
+    pub status_message: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -164,6 +177,23 @@ mod tests {
         let m = Manifest::parse(&sample("mods/a.jar", "mods/a/a.jar", SHA)).unwrap();
         assert_eq!(m.game.loader.kind, LoaderKind::NeoForge);
         assert_eq!(m.files[0].requirement, Requirement::Required);
+    }
+
+    #[test]
+    fn old_responses_without_status_are_open() {
+        let m = Manifest::parse(&sample("mods/a.jar", "mods/a/a.jar", SHA)).unwrap();
+        assert_eq!(m.status, ServerStatus::Open);
+        assert_eq!(m.status_message, None);
+    }
+
+    #[test]
+    fn reads_status_and_message_from_the_server() {
+        let json = sample("mods/a.jar", "mods/a/a.jar", SHA);
+        let with_status =
+            json.replacen('{', r#"{"status":"closed","statusMessage":"시즌 종료","#, 1);
+        let m = Manifest::parse(&with_status).unwrap();
+        assert_eq!(m.status, ServerStatus::Closed);
+        assert_eq!(m.status_message.as_deref(), Some("시즌 종료"));
     }
 
     #[test]

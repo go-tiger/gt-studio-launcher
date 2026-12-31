@@ -37,6 +37,19 @@ export function App() {
       <Sidebar view={view} onView={setView} username={account?.username ?? null} />
       <main className="stage">
         <UpdateBanner state={updater.state} blocked={play.phase !== 'idle'} onInstall={() => void updater.install()} />
+        {launcher.newSlugs.length > 0 && !error && (
+          <div className="toast info" role="status">
+            <span>
+              새 서버가 열렸습니다:{' '}
+              {launcher.newSlugs
+                .map((slug) => launcher.list.find((item) => item.server.slug === slug)?.server.name ?? slug)
+                .join(', ')}
+            </span>
+            <button type="button" onClick={launcher.dismissNew} aria-label="알림 닫기">
+              ✕
+            </button>
+          </div>
+        )}
         {error && (
           <div className="toast" role="alert">
             <span>{error}</span>
@@ -50,6 +63,7 @@ export function App() {
           <>
             <Home
               list={launcher.list}
+              newSlugs={launcher.newSlugs}
               selected={selected}
               loading={launcher.loadingServers}
               failed={servers === null}
@@ -87,6 +101,7 @@ export function App() {
           <ServersView
             servers={servers}
             selectedSlug={selected?.server.slug ?? null}
+            newSlugs={launcher.newSlugs}
             loading={launcher.loadingServers}
             onPick={(slug) => {
               launcher.selectSlug(slug);

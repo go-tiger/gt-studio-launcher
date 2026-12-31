@@ -26,11 +26,15 @@ export type ManifestGame = {
   loader: { type: 'fabric' | 'forge' | 'neoforge'; version: string };
 };
 
+export type ServerStatus = 'open' | 'preparing' | 'closed';
+
 export type ServerListItem = {
   server: ManifestServer;
   game: ManifestGame;
   revision: number;
   publishedAt: string;
+  status?: ServerStatus;
+  statusMessage?: string | null;
 };
 
 export type ManifestFile = {
@@ -54,6 +58,8 @@ export type Manifest = {
   managedDirs: string[];
   files: ManifestFile[];
 };
+
+export type ServerList = Fetched<ServerListItem[]> & { new_slugs: string[] };
 
 export type Fetched<T> = {
   value: T;
@@ -117,7 +123,7 @@ export const api = {
   setOptional: (slug: string, path: string, enabled: boolean) =>
     invoke<Settings>('set_optional', { slug, path, enabled }),
   listServers: (uuid: string | null) =>
-    invoke<Fetched<ServerListItem[]>>('list_servers', { uuid }),
+    invoke<ServerList>('list_servers', { uuid }),
   getManifest: (slug: string, uuid: string | null) =>
     invoke<Fetched<Manifest>>('get_manifest', { slug, uuid }),
   setMemory: (slug: string, maxMb: number | null) =>

@@ -14,6 +14,7 @@ pub mod msa;
 pub mod paths;
 pub mod play;
 pub mod secrets;
+pub mod seen;
 pub mod settings;
 pub mod sync;
 

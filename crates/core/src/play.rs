@@ -10,6 +10,7 @@ use crate::catalog::Catalog;
 use crate::error::{Error, Result};
 use crate::game::{GameEvent, LaunchOptions, launch};
 use crate::layout::Layout;
+use crate::manifest::ServerStatus;
 use crate::members::MembersAuth;
 use crate::settings::Settings;
 use crate::sync::{SyncEvent, SyncOptions, sync};
@@ -72,6 +73,15 @@ pub fn play(
         );
     }
     let manifest = fetched.value;
+    if manifest.status == ServerStatus::Closed {
+        let reason = manifest
+            .status_message
+            .as_deref()
+            .filter(|text| !text.trim().is_empty())
+            .map(|text| format!(": {text}"))
+            .unwrap_or_default();
+        return Err(Error::ServerClosed(reason));
+    }
     check(cancel)?;
 
     phase(&mut on_event, "모드와 파일을 맞추는 중");
