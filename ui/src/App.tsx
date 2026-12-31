@@ -1,177 +1,150 @@
-import { useEffect, useState } from "react";
-import { getVersion } from "@tauri-apps/api/app";
-import AccountView from "./components/AccountView";
-import Home from "./components/Home";
-import LogPanel from "./components/LogPanel";
-import ModsPanel from "./components/ModsPanel";
-import ServersView from "./components/ServersView";
-import SettingsView from "./components/SettingsView";
-import Sidebar, { type View } from "./components/Sidebar";
-import TitleBar from "./components/TitleBar";
-import UpdateBanner from "./components/UpdateBanner";
-import { useLauncher } from "./useLauncher";
-import { useUpdater } from "./useUpdater";
+import { useEffect, useState } from 'react';
+import { getVersion } from '@tauri-apps/api/app';
+import AccountView from './components/AccountView';
+import Home from './components/Home';
+import LogPanel from './components/LogPanel';
+import ModsPanel from './components/ModsPanel';
+import ServersView from './components/ServersView';
+import SettingsView from './components/SettingsView';
+import TopBar, { type View } from './components/TopBar';
+import UpdateBanner from './components/UpdateBanner';
+import { useLauncher } from './useLauncher';
+import { useUpdater } from './useUpdater';
 
 export function App() {
   const launcher = useLauncher();
   const updater = useUpdater();
-  const [appVersion, setAppVersion] = useState("");
-  const [view, setView] = useState<View>("home");
+  const [appVersion, setAppVersion] = useState('');
+  const [view, setView] = useState<View>('home');
   const [logOpen, setLogOpen] = useState(false);
   const [modsOpen, setModsOpen] = useState(false);
 
   const { servers, selected, accounts, uuid, play, error } = launcher;
 
   useEffect(() => {
-    getVersion()
-      .then(setAppVersion)
-      .catch(() => undefined);
+    getVersion().then(setAppVersion).catch(() => undefined);
   }, []);
-  const account = accounts.find((a) => a.uuid === uuid) ?? null;
-  const notes = [
-    servers?.from_cache ? "오프라인, 마지막으로 받은 목록" : "",
-    servers?.warning ?? "",
-  ].filter(Boolean);
+  const notes = [servers?.from_cache ? '오프라인, 마지막으로 받은 목록' : '', servers?.warning ?? ''].filter(Boolean);
 
   const login = () => {
-    setView("account");
+    setView('account');
     if (!launcher.prompt) void launcher.startLogin();
   };
 
   return (
     <div className="frame">
-      <TitleBar />
-      <div className="app">
-        <Sidebar
-          view={view}
-          onView={setView}
-          username={account?.username ?? null}
-        />
-        <main className="stage">
-          <UpdateBanner
-            state={updater.state}
-            blocked={play.phase !== "idle"}
-            onInstall={() => void updater.install()}
-          />
-          {launcher.newSlugs.length > 0 && !error && (
-            <div className="toast info" role="status">
-              <span>
-                새 서버가 열렸습니다:{" "}
-                {launcher.newSlugs
-                  .map(
-                    (slug) =>
-                      launcher.list.find((item) => item.server.slug === slug)
-                        ?.server.name ?? slug,
-                  )
-                  .join(", ")}
-              </span>
-              <button
-                type="button"
-                onClick={launcher.dismissNew}
-                aria-label="알림 닫기"
-              >
-                ✕
-              </button>
-            </div>
-          )}
-          {error && (
-            <div className="toast" role="alert">
-              <span>{error}</span>
-              <button
-                type="button"
-                onClick={() => launcher.setError("")}
-                aria-label="오류 닫기"
-              >
-                ✕
-              </button>
-            </div>
-          )}
+      <TopBar
+        view={view}
+        onView={setView}
+        accounts={accounts}
+        uuid={uuid}
+        playing={play.phase !== 'idle'}
+        onSelectAccount={launcher.setUuid}
+        onAddAccount={login}
+        onLogout={(target) => void launcher.logout(target)}
+      />
+      <main className="stage">
+        <UpdateBanner state={updater.state} blocked={play.phase !== 'idle'} onInstall={() => void updater.install()} />
+        {launcher.newSlugs.length > 0 && !error && (
+          <div className="toast info" role="status">
+            <span>
+              새 서버가 열렸습니다:{' '}
+              {launcher.newSlugs
+                .map((slug) => launcher.list.find((item) => item.server.slug === slug)?.server.name ?? slug)
+                .join(', ')}
+            </span>
+            <button type="button" onClick={launcher.dismissNew} aria-label="알림 닫기">
+              ✕
+            </button>
+          </div>
+        )}
+        {error && (
+          <div className="toast" role="alert">
+            <span>{error}</span>
+            <button type="button" onClick={() => launcher.setError('')} aria-label="오류 닫기">
+              ✕
+            </button>
+          </div>
+        )}
 
-          {view === "home" && (
-            <>
-              <Home
-                list={launcher.list}
-                newSlugs={launcher.newSlugs}
-                selected={selected}
-                loading={launcher.loadingServers}
-                failed={servers === null}
-                notes={notes}
-                play={play}
-                hasAccount={accounts.length > 0}
-                logOpen={logOpen}
-                onSelect={launcher.selectSlug}
-                onAll={() => setView("servers")}
-                onPlay={(slug) => void launcher.startPlay(slug)}
-                onStop={launcher.stop}
-                onLogin={login}
-                onRefresh={() => void launcher.refresh()}
-                onToggleLog={() => setLogOpen((open) => !open)}
-                onMods={() => setModsOpen(true)}
-              />
-              {logOpen && (
-                <LogPanel
-                  logs={launcher.logs}
-                  onClear={launcher.clearLogs}
-                  onClose={() => setLogOpen(false)}
-                />
-              )}
-              {modsOpen && selected && (
-                <ModsPanel
-                  slug={selected.server.slug}
-                  name={selected.server.name}
-                  uuid={uuid}
-                  settings={launcher.settings}
-                  onSettings={launcher.setSettings}
-                  onError={launcher.setError}
-                  onClose={() => setModsOpen(false)}
-                />
-              )}
-            </>
-          )}
-
-          {view === "servers" && (
-            <ServersView
-              servers={servers}
-              selectedSlug={selected?.server.slug ?? null}
-              newSlugs={launcher.newSlugs}
+        {view === 'home' && (
+          <>
+            <Home
+              list={launcher.list}
+              selected={selected}
               loading={launcher.loadingServers}
-              onPick={(slug) => {
-                launcher.selectSlug(slug);
-                setView("home");
-              }}
+              failed={servers === null}
+              notes={notes}
+              play={play}
+              hasAccount={accounts.length > 0}
+              logOpen={logOpen}
+              onError={launcher.setError}
+              onPlay={(slug) => void launcher.startPlay(slug)}
+              onStop={launcher.stop}
+              onLogin={login}
               onRefresh={() => void launcher.refresh()}
+              onToggleLog={() => setLogOpen((open) => !open)}
+              onMods={() => setModsOpen(true)}
             />
-          )}
+            {logOpen && (
+              <LogPanel logs={launcher.logs} onClear={launcher.clearLogs} onClose={() => setLogOpen(false)} />
+            )}
+            {modsOpen && selected && (
+              <ModsPanel
+                slug={selected.server.slug}
+                name={selected.server.name}
+                uuid={uuid}
+                settings={launcher.settings}
+                onSettings={launcher.setSettings}
+                onError={launcher.setError}
+                onClose={() => setModsOpen(false)}
+              />
+            )}
+          </>
+        )}
 
-          {view === "account" && (
-            <AccountView
-              accounts={accounts}
-              uuid={uuid}
-              prompt={launcher.prompt}
-              playing={play.phase !== "idle"}
-              onSelect={launcher.setUuid}
-              onLogin={() => void launcher.startLogin()}
-              onDismiss={launcher.dismissPrompt}
-              onLogout={(target) => void launcher.logout(target)}
-            />
-          )}
+        {view === 'servers' && (
+          <ServersView
+            servers={servers}
+            selectedSlug={selected?.server.slug ?? null}
+            newSlugs={launcher.newSlugs}
+            loading={launcher.loadingServers}
+            onPick={(slug) => {
+              launcher.selectSlug(slug);
+              setView('home');
+            }}
+            onRefresh={() => void launcher.refresh()}
+          />
+        )}
 
-          {view === "settings" && (
-            <SettingsView
-              settings={launcher.settings}
-              servers={launcher.list}
-              defaultApiBase={launcher.defaultApiBase}
-              appVersion={appVersion}
-              update={updater.state}
-              updateBlocked={play.phase !== "idle"}
-              onSave={(base) => void launcher.saveApiBase(base)}
-              onReset={() => void launcher.resetApiBase()}
-              onCheckUpdate={() => void updater.checkNow(false)}
-              onInstallUpdate={() => void updater.install()}
-            />
-          )}
-        </main>
-      </div>
+        {view === 'account' && (
+          <AccountView
+            accounts={accounts}
+            uuid={uuid}
+            prompt={launcher.prompt}
+            playing={play.phase !== 'idle'}
+            onSelect={launcher.setUuid}
+            onLogin={() => void launcher.startLogin()}
+            onDismiss={launcher.dismissPrompt}
+            onLogout={(target) => void launcher.logout(target)}
+          />
+        )}
+
+        {view === 'settings' && (
+          <SettingsView
+            settings={launcher.settings}
+            servers={launcher.list}
+            defaultApiBase={launcher.defaultApiBase}
+            appVersion={appVersion}
+            update={updater.state}
+            updateBlocked={play.phase !== 'idle'}
+            onSave={(base) => void launcher.saveApiBase(base)}
+            onReset={() => void launcher.resetApiBase()}
+            onCheckUpdate={() => void updater.checkNow(false)}
+            onInstallUpdate={() => void updater.install()}
+          />
+        )}
+      </main>
     </div>
   );
 }

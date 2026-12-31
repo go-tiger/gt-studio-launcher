@@ -1,10 +1,8 @@
-import { useState } from 'react';
-import type { ServerListItem } from '../api';
+import { useEffect, useRef, useState } from 'react';
+import { api, type ServerListItem } from '../api';
 import type { PlayState } from '../useLauncher';
-import { initialOf, openLink, versionText, webUrl } from '../lib';
+import { initialOf, openLink, webUrl } from '../lib';
 import HeroArt from './HeroArt';
-import { GridIcon, LogIcon, ModsIcon } from './icons';
-import ServerCard from './ServerCard';
 
 type Props = {
   list: ServerListItem[];
@@ -15,10 +13,8 @@ type Props = {
   play: PlayState;
   hasAccount: boolean;
   logOpen: boolean;
-  onSelect: (slug: string) => void;
-  onAll: () => void;
   onPlay: (slug: string) => void;
-  newSlugs?: string[];
+  onError: (message: string) => void;
   onStop: () => void;
   onLogin: () => void;
   onRefresh: () => void;
@@ -29,6 +25,24 @@ type Props = {
 export default function Home(props: Props) {
   const { list, selected, loading, failed, notes, play, hasAccount, logOpen } = props;
   const [iconFailed, setIconFailed] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuBox = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (menuBox.current && !menuBox.current.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
 
   if (!selected) {
     return (
@@ -77,6 +91,15 @@ export default function Home(props: Props) {
     action = { label: '플레이', onClick: () => props.onPlay(server.slug) };
   }
 
+  const kicker = selected.status === 'closed' ? '종료' : selected.status === 'preparing' ? '준비 중' : '';
+  const pick = (action: () => void) => () => {
+    setMenuOpen(false);
+    action();
+  };
+  const openFolder = () => {
+    api.openLogsFolder(server.slug).catch((e) => props.onError(String(e)));
+  };
+
   return (
     <div className="home">
       <HeroArt slug={server.slug} backgroundUrl={server.backgroundUrl} />
@@ -90,15 +113,16 @@ export default function Home(props: Props) {
       )}
 
       <div className="hero-text">
-        <div className="chips">
-          <span className="chip">{versionText(selected)}</span>
-          <span className="chip">리비전 {selected.revision}</span>
-          {notes.map((note) => (
-            <span key={note} className="chip warn">
-              {note}
-            </span>
-          ))}
-        </div>
+        {kicker && <div className="kicker">{kicker}</div>}
+        {notes.length > 0 && (
+          <div className="chips">
+            {notes.map((note) => (
+              <span key={note} className="chip warn">
+                {note}
+              </span>
+            ))}
+          </div>
+        )}
         <div className="title-row">
           {icon && iconFailed !== icon ? (
             <img className="title-icon" src={icon} alt="" onError={() => setIconFailed(icon)} />
@@ -144,45 +168,44 @@ export default function Home(props: Props) {
             </div>
           </div>
         )}
+        <div className="actions">
+          <button
+            type="button"
+            className={action.stop ? 'play stop' : 'play'}
+            disabled={action.disabled}
+            onClick={action.onClick}
+          >
+            {action.label}
+          </button>
+          <div className="more" ref={menuBox}>
+            <button
+              type="button"
+              className="round"
+              aria-label="더 보기"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <span aria-hidden="true">&#8943;</span>
+            </button>
+            {menuOpen && (
+              <div className="pop" role="menu">
+                <button type="button" role="menuitem" className="pop-item" onClick={pick(props.onMods)}>
+                  서버 설정
+                </button>
+                <div className="pop-sep" />
+                <button type="button" role="menuitem" className="pop-item" onClick={pick(props.onToggleLog)}>
+                  {logOpen ? '실행 기록 닫기' : '실행 기록 보기'}
+                </button>
+                <button type="button" role="menuitem" className="pop-item" onClick={pick(openFolder)}>
+                  게임 폴더 열기
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      <div className="dock">
-        <div className="cards">
-          {list.map((item) => (
-            <ServerCard
-              key={item.server.slug}
-              item={item}
-              selected={item.server.slug === server.slug}
-              isNew={(props.newSlugs ?? []).includes(item.server.slug)}
-              onPick={() => props.onSelect(item.server.slug)}
-            />
-          ))}
-        </div>
-        <button type="button" className="square" aria-label="서버 전체 보기" onClick={props.onAll}>
-          <GridIcon />
-        </button>
-        <div className="grow" />
-        <button
-          type="button"
-          className={logOpen ? 'tool on' : 'tool'}
-          aria-label="로그 보기"
-          aria-pressed={logOpen}
-          onClick={props.onToggleLog}
-        >
-          <LogIcon />
-        </button>
-        <button type="button" className="tool" aria-label="모드 설정" onClick={props.onMods}>
-          <ModsIcon />
-        </button>
-        <button
-          type="button"
-          className={action.stop ? 'play stop' : 'play'}
-          disabled={action.disabled}
-          onClick={action.onClick}
-        >
-          {action.label}
-        </button>
-      </div>
     </div>
   );
 }
