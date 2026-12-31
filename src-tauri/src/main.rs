@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use gt_core::api::{Fetched, ServerListItem};
 use gt_core::auth::{AccountInfo, Accounts, DEFAULT_APP_ID, LoginPrompt};
 use gt_core::catalog::Catalog;
+use gt_core::data_dir;
 use gt_core::diagnostics::{self, LogFile, LogKind};
 use gt_core::error::Error;
 use gt_core::layout::Layout;
@@ -308,7 +309,9 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
-            let layout = Layout::new(app.path().app_data_dir()?);
+            let legacy = app.path().app_data_dir()?;
+            let preferred = app.path().data_dir()?.join(data_dir::DIR_NAME);
+            let layout = Layout::new(data_dir::resolve(&legacy, &preferred));
             let settings = Settings::load(&layout);
             app.manage(AppState {
                 layout,
