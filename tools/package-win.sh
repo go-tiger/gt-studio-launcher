@@ -13,4 +13,9 @@ with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
     for name in sorted(os.listdir(src)):
         z.write(os.path.join(src, name), os.path.join("gt-launcher-win", name))
 PY
+serve="$here/dist/serve"
+mkdir -p "$serve"
+cp "$here/dist/gt-launcher-win.zip" "$serve/gt-launcher-win.zip"
+cp "$here/tools/get-build.ps1" "$serve/get-build.ps1"
+(cd "$serve" && sha256sum gt-launcher-win.zip >gt-launcher-win.zip.sha256)
 sha256sum "$here/dist/gt-launcher-win.zip" "$out/gt-launcher.exe"
