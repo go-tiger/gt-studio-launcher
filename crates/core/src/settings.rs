@@ -11,6 +11,15 @@ pub const DEFAULT_API_BASE: &str = match option_env!("GT_LAUNCHER_API_BASE") {
     None => "http://localhost:8010",
 };
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JavaChoice {
+    #[default]
+    Auto,
+    Bundled,
+    System,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Display {
     pub fullscreen: bool,
@@ -60,6 +69,8 @@ pub struct Settings {
     pub default_memory: Option<u32>,
     #[serde(default)]
     pub display: Display,
+    #[serde(default)]
+    pub java: JavaChoice,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -74,6 +85,12 @@ struct StoredSettings {
     default_memory: Option<u32>,
     #[serde(default, skip_serializing_if = "is_default_display")]
     display: Display,
+    #[serde(default, skip_serializing_if = "is_default_java")]
+    java: JavaChoice,
+}
+
+fn is_default_java(java: &JavaChoice) -> bool {
+    *java == JavaChoice::Auto
 }
 
 fn is_default_display(display: &Display) -> bool {
@@ -88,6 +105,7 @@ impl Default for Settings {
             memory: HashMap::new(),
             default_memory: None,
             display: Display::default(),
+            java: JavaChoice::Auto,
         }
     }
 }
@@ -121,6 +139,7 @@ impl Settings {
             memory: stored.memory,
             default_memory: stored.default_memory,
             display: stored.display.normalized(),
+            java: stored.java,
         }
     }
 
@@ -134,6 +153,7 @@ impl Settings {
             memory: self.memory.clone(),
             default_memory: self.default_memory,
             display: self.display,
+            java: self.java,
         };
         let json =
             serde_json::to_string_pretty(&stored).map_err(|e| Error::Other(e.to_string()))?;
@@ -161,6 +181,10 @@ impl Settings {
 
     pub fn effective_memory_for(&self, slug: &str) -> Option<u32> {
         self.memory_for(slug).or(self.default_memory)
+    }
+
+    pub fn set_java(&mut self, java: JavaChoice) {
+        self.java = java;
     }
 
     pub fn set_display(&mut self, display: Display) {
@@ -216,6 +240,15 @@ mod tests {
             height: 1080,
         });
         assert_eq!(settings.display.width, 1920);
+    }
+
+    #[test]
+    fn java_choice_round_trips_and_defaults_to_auto() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.java, JavaChoice::Auto);
+        settings.set_java(JavaChoice::System);
+        assert_eq!(settings.java, JavaChoice::System);
+        assert_eq!(serde_json::to_string(&JavaChoice::Bundled).unwrap(), "\"bundled\"");
     }
 
     #[test]

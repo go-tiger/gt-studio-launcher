@@ -130,7 +130,11 @@ pub fn play(
         auto_join: request.auto_join,
         memory_max_mb: settings.effective_memory_for(&request.slug),
         display: settings.display,
-        ..LaunchOptions::default()
+        jvm: match settings.java {
+            crate::settings::JavaChoice::Auto => crate::game::JvmChoice::MojangThenSystem,
+            crate::settings::JavaChoice::Bundled => crate::game::JvmChoice::Mojang,
+            crate::settings::JavaChoice::System => crate::game::JvmChoice::System,
+        },
     };
     let mut game = launch(layout, &manifest, &session, &launch_options, |event| {
         on_event(PlayEvent::Game { event });

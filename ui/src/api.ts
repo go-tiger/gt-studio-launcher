@@ -1,12 +1,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
+export type JavaChoice = 'auto' | 'bundled' | 'system';
+
 export type Settings = {
   api_base: string;
   optional: Record<string, Record<string, boolean>>;
   memory: Record<string, number>;
   default_memory?: number | null;
   display?: { fullscreen: boolean; width: number; height: number };
+  java?: JavaChoice;
 };
 
 export type Screenshot = { slug: string; name: string; path: string; size: number; modified: number };
@@ -136,6 +139,7 @@ export const api = {
     invoke<Settings>('set_default_memory', { maxMb }),
   setDisplay: (fullscreen: boolean, width: number, height: number) =>
     invoke<Settings>('set_display', { fullscreen, width, height }),
+  setJava: (choice: JavaChoice) => invoke<Settings>('set_java', { choice }),
   systemMemory: () => invoke<SystemMemory>('system_memory'),
   accounts: () => invoke<AccountInfo[]>('accounts'),
   logout: (uuid: string) => invoke<void>('logout', { uuid }),

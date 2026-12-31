@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type AccountInfo, type ServerListItem, type Settings, type SystemMemory } from '../api';
+import { api, type AccountInfo, type JavaChoice, type ServerListItem, type Settings, type SystemMemory } from '../api';
 import { openLink, SUPPORT_URL, WEBSITE_URL } from '../lib';
 import MemoryChips, { gbText } from './MemoryChips';
 import DiagnosticsPanel from './DiagnosticsPanel';
@@ -68,6 +68,12 @@ const WINDOW_SIZES: [number, number][] = [
   [1600, 900],
   [1920, 1080],
   [2560, 1440],
+];
+
+const JAVA_CHOICES: [JavaChoice, string][] = [
+  ['auto', '자동'],
+  ['bundled', '런처가 받는 자바'],
+  ['system', '이 PC의 자바'],
 ];
 
 export default function SettingsView(props: Props) {
@@ -175,6 +181,26 @@ export default function SettingsView(props: Props) {
               전체 화면
             </button>
           </div>
+        </section>
+
+        <section className="cfg-card cfg-wide">
+          <h2>자바</h2>
+          <p className="note">게임을 실행할 자바를 정해요. 잘 모르면 자동이 가장 무난해요.</p>
+          <div className="sd-chips" role="group" aria-label="자바">
+            {JAVA_CHOICES.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={(settings?.java ?? 'auto') === id ? 'on' : ''}
+                onClick={() =>
+                  void api.setJava(id).then(props.onSettings).catch((e) => props.onError(String(e)))
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="note">자동은 런처가 받는 자바를 먼저 쓰고, 안 되면 이 PC에 설치된 자바를 써요.</p>
         </section>
 
         <section className="cfg-card cfg-wide">
