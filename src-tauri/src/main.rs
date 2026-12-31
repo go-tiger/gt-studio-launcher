@@ -11,6 +11,7 @@ use gt_core::error::Error;
 use gt_core::layout::Layout;
 use gt_core::manifest::Manifest;
 use gt_core::members::MembersAuth;
+use gt_core::memory;
 use gt_core::play::{PlayEvent, PlayRequest, play};
 use gt_core::settings::Settings;
 use serde::Serialize;
@@ -101,6 +102,33 @@ fn set_optional(
     settings.set_optional(&slug, &path, enabled);
     settings.save(&state.layout).map_err(text)?;
     Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_memory(
+    state: State<'_, AppState>,
+    slug: String,
+    max_mb: Option<u32>,
+) -> Result<Settings, String> {
+    let mut settings = state.settings.lock().unwrap();
+    settings.set_memory(&slug, max_mb);
+    settings.save(&state.layout).map_err(text)?;
+    Ok(settings.clone())
+}
+
+#[derive(Serialize)]
+struct SystemMemory {
+    total_mb: Option<u32>,
+    max_allowed_mb: Option<u32>,
+}
+
+#[tauri::command]
+fn system_memory() -> SystemMemory {
+    let total_mb = memory::system_memory_mb();
+    SystemMemory {
+        total_mb,
+        max_allowed_mb: memory::max_allowed_mb(total_mb),
+    }
 }
 
 #[tauri::command]
@@ -273,6 +301,8 @@ fn main() {
             default_api_base,
             reset_api_base,
             set_optional,
+            set_memory,
+            system_memory,
             list_servers,
             get_manifest,
             accounts,

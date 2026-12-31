@@ -90,6 +90,7 @@ pub fn play(
     phase(&mut on_event, "게임을 준비하는 중");
     let launch_options = LaunchOptions {
         auto_join: request.auto_join,
+        memory_max_mb: settings.memory_for(&request.slug),
         ..LaunchOptions::default()
     };
     let mut game = launch(layout, &manifest, &session, &launch_options, |event| {

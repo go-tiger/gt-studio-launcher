@@ -16,6 +16,8 @@ pub struct Settings {
     pub api_base: String,
     #[serde(default)]
     pub optional: HashMap<String, HashMap<String, bool>>,
+    #[serde(default)]
+    pub memory: HashMap<String, u32>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -24,6 +26,8 @@ struct StoredSettings {
     api_base: Option<String>,
     #[serde(default)]
     optional: HashMap<String, HashMap<String, bool>>,
+    #[serde(default)]
+    memory: HashMap<String, u32>,
 }
 
 impl Default for Settings {
@@ -31,6 +35,7 @@ impl Default for Settings {
         Settings {
             api_base: DEFAULT_API_BASE.to_string(),
             optional: HashMap::new(),
+            memory: HashMap::new(),
         }
     }
 }
@@ -61,6 +66,7 @@ impl Settings {
                 .and_then(|base| normalize_api_base(&base).ok())
                 .unwrap_or_else(|| DEFAULT_API_BASE.to_string()),
             optional: stored.optional,
+            memory: stored.memory,
         }
     }
 
@@ -71,6 +77,7 @@ impl Settings {
         let stored = StoredSettings {
             api_base: (self.api_base != DEFAULT_API_BASE).then(|| self.api_base.clone()),
             optional: self.optional.clone(),
+            memory: self.memory.clone(),
         };
         let json =
             serde_json::to_string_pretty(&stored).map_err(|e| Error::Other(e.to_string()))?;
@@ -92,6 +99,21 @@ impl Settings {
         self.optional.get(slug).cloned().unwrap_or_default()
     }
 
+    pub fn memory_for(&self, slug: &str) -> Option<u32> {
+        self.memory.get(slug).copied()
+    }
+
+    pub fn set_memory(&mut self, slug: &str, max_mb: Option<u32>) {
+        match max_mb {
+            Some(value) => {
+                self.memory.insert(slug.to_string(), value);
+            }
+            None => {
+                self.memory.remove(slug);
+            }
+        }
+    }
+
     pub fn set_optional(&mut self, slug: &str, path: &str, enabled: bool) {
         self.optional
             .entry(slug.to_string())
@@ -103,6 +125,16 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn memory_choice_is_stored_per_server_and_can_be_cleared() {
+        let mut settings = Settings::default();
+        settings.set_memory("a", Some(4096));
+        assert_eq!(settings.memory_for("a"), Some(4096));
+        assert_eq!(settings.memory_for("b"), None);
+        settings.set_memory("a", None);
+        assert_eq!(settings.memory_for("a"), None);
+    }
 
     #[test]
     fn normalizes_api_base() {
