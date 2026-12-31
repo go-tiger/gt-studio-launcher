@@ -63,6 +63,13 @@ function ApiAddressForm({ current, onSave }: { current: string; onSave: (base: s
   );
 }
 
+const WINDOW_SIZES: [number, number][] = [
+  [1280, 720],
+  [1600, 900],
+  [1920, 1080],
+  [2560, 1440],
+];
+
 export default function SettingsView(props: Props) {
   const { settings, defaultApiBase, appVersion, update, updateBlocked, accounts } = props;
   const onSave = props.onSave;
@@ -70,6 +77,10 @@ export default function SettingsView(props: Props) {
   const [dataPath, setDataPath] = useState('');
   const [system, setSystem] = useState<SystemMemory | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
+
+  const display = settings?.display ?? { fullscreen: false, width: 1280, height: 720 };
+  const changeDisplay = (fullscreen: boolean, width: number, height: number) =>
+    void api.setDisplay(fullscreen, width, height).then(props.onSettings).catch((e) => props.onError(String(e)));
 
   useEffect(() => {
     api.dataFolder().then(setDataPath).catch(() => undefined);
@@ -140,6 +151,30 @@ export default function SettingsView(props: Props) {
               void api.setDefaultMemory(value).then(props.onSettings).catch((e) => props.onError(String(e)))
             }
           />
+        </section>
+
+        <section className="cfg-card cfg-wide">
+          <h2>게임 화면</h2>
+          <p className="note">다음에 게임을 시작할 때부터 적용돼요.</p>
+          <div className="sd-chips" role="group" aria-label="게임 화면">
+            {WINDOW_SIZES.map(([w, h]) => (
+              <button
+                key={w}
+                type="button"
+                className={!display.fullscreen && display.width === w && display.height === h ? 'on' : ''}
+                onClick={() => changeDisplay(false, w, h)}
+              >
+                {w} x {h}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={display.fullscreen ? 'on' : ''}
+              onClick={() => changeDisplay(true, display.width, display.height)}
+            >
+              전체 화면
+            </button>
+          </div>
         </section>
 
         <section className="cfg-card cfg-wide">

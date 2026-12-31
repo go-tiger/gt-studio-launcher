@@ -6,6 +6,7 @@ export type Settings = {
   optional: Record<string, Record<string, boolean>>;
   memory: Record<string, number>;
   default_memory?: number | null;
+  display?: { fullscreen: boolean; width: number; height: number };
 };
 
 export type Screenshot = { slug: string; name: string; path: string; size: number; modified: number };
@@ -133,6 +134,8 @@ export const api = {
     invoke<Settings>('set_memory', { slug, maxMb }),
   setDefaultMemory: (maxMb: number | null) =>
     invoke<Settings>('set_default_memory', { maxMb }),
+  setDisplay: (fullscreen: boolean, width: number, height: number) =>
+    invoke<Settings>('set_display', { fullscreen, width, height }),
   systemMemory: () => invoke<SystemMemory>('system_memory'),
   accounts: () => invoke<AccountInfo[]>('accounts'),
   logout: (uuid: string) => invoke<void>('logout', { uuid }),

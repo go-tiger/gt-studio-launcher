@@ -129,6 +129,7 @@ pub fn play(
     let launch_options = LaunchOptions {
         auto_join: request.auto_join,
         memory_max_mb: settings.effective_memory_for(&request.slug),
+        display: settings.display,
         ..LaunchOptions::default()
     };
     let mut game = launch(layout, &manifest, &session, &launch_options, |event| {

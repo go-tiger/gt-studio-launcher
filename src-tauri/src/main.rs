@@ -132,6 +132,23 @@ fn set_default_memory(
     Ok(settings.clone())
 }
 
+#[tauri::command]
+fn set_display(
+    state: State<'_, AppState>,
+    fullscreen: bool,
+    width: u16,
+    height: u16,
+) -> Result<Settings, String> {
+    let mut settings = state.settings.lock().unwrap();
+    settings.set_display(gt_core::settings::Display {
+        fullscreen,
+        width,
+        height,
+    });
+    settings.save(&state.layout).map_err(text)?;
+    Ok(settings.clone())
+}
+
 #[derive(Serialize)]
 struct SystemMemory {
     total_mb: Option<u32>,
@@ -456,6 +473,7 @@ fn main() {
             set_optional,
             set_memory,
             set_default_memory,
+            set_display,
             system_memory,
             list_servers,
             get_manifest,

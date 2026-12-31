@@ -11,6 +11,44 @@ pub const DEFAULT_API_BASE: &str = match option_env!("GT_LAUNCHER_API_BASE") {
     None => "http://localhost:8010",
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Display {
+    pub fullscreen: bool,
+    pub width: u16,
+    pub height: u16,
+}
+
+impl Default for Display {
+    fn default() -> Self {
+        Display {
+            fullscreen: false,
+            width: 1280,
+            height: 720,
+        }
+    }
+}
+
+impl Display {
+    pub fn normalized(self) -> Display {
+        let clamp = |value: u16, fallback: u16| {
+            if (640..=7680).contains(&value) {
+                value
+            } else {
+                fallback
+            }
+        };
+        Display {
+            fullscreen: self.fullscreen,
+            width: clamp(self.width, 1280),
+            height: if (360..=4320).contains(&self.height) {
+                self.height
+            } else {
+                720
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     pub api_base: String,
@@ -20,6 +58,8 @@ pub struct Settings {
     pub memory: HashMap<String, u32>,
     #[serde(default)]
     pub default_memory: Option<u32>,
+    #[serde(default)]
+    pub display: Display,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -32,6 +72,12 @@ struct StoredSettings {
     memory: HashMap<String, u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     default_memory: Option<u32>,
+    #[serde(default, skip_serializing_if = "is_default_display")]
+    display: Display,
+}
+
+fn is_default_display(display: &Display) -> bool {
+    *display == Display::default()
 }
 
 impl Default for Settings {
@@ -41,6 +87,7 @@ impl Default for Settings {
             optional: HashMap::new(),
             memory: HashMap::new(),
             default_memory: None,
+            display: Display::default(),
         }
     }
 }
@@ -73,6 +120,7 @@ impl Settings {
             optional: stored.optional,
             memory: stored.memory,
             default_memory: stored.default_memory,
+            display: stored.display.normalized(),
         }
     }
 
@@ -85,6 +133,7 @@ impl Settings {
             optional: self.optional.clone(),
             memory: self.memory.clone(),
             default_memory: self.default_memory,
+            display: self.display,
         };
         let json =
             serde_json::to_string_pretty(&stored).map_err(|e| Error::Other(e.to_string()))?;
@@ -114,6 +163,10 @@ impl Settings {
         self.memory_for(slug).or(self.default_memory)
     }
 
+    pub fn set_display(&mut self, display: Display) {
+        self.display = display.normalized();
+    }
+
     pub fn set_default_memory(&mut self, max_mb: Option<u32>) {
         self.default_memory = max_mb.filter(|value| *value > 0);
     }
@@ -140,6 +193,30 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_is_clamped_and_defaults_are_not_stored() {
+        let mut settings = Settings::default();
+        settings.set_display(Display {
+            fullscreen: true,
+            width: 10,
+            height: 60000,
+        });
+        assert_eq!(
+            settings.display,
+            Display {
+                fullscreen: true,
+                width: 1280,
+                height: 720
+            }
+        );
+        settings.set_display(Display {
+            fullscreen: false,
+            width: 1920,
+            height: 1080,
+        });
+        assert_eq!(settings.display.width, 1920);
+    }
 
     #[test]
     fn server_memory_wins_over_common_memory() {

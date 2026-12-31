@@ -11,6 +11,7 @@ use crate::error::{Error, IoContext, Result};
 use crate::layout::Layout;
 use crate::manifest::{LoaderKind, Manifest};
 use crate::memory;
+use crate::settings::Display;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -39,6 +40,7 @@ pub struct LaunchOptions {
     pub auto_join: bool,
     pub memory_max_mb: Option<u32>,
     pub jvm: JvmChoice,
+    pub display: Display,
 }
 
 pub struct RunningGame {
@@ -173,7 +175,7 @@ fn configure(
     base.set_main_dir(layout.main_dir());
     base.set_mc_dir(game_dir);
     base.set_jvm_policy(policy);
-    installer.set_resolution(1280, 720);
+    installer.set_resolution(options.display.width, options.display.height);
     let uuid = session
         .info()
         .uuid
@@ -261,6 +263,9 @@ pub fn prepare(
         }
     };
     inject_auth(&mut game.game_args, session)?;
+    if options.display.fullscreen {
+        game.game_args.push("--fullscreen".to_string());
+    }
     let plan = memory::plan(
         &manifest.memory,
         options.memory_max_mb,
