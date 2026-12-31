@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, IoContext, Result};
 use crate::http::get;
 use crate::layout::Layout;
-use crate::manifest::{Manifest, ManifestGame, ManifestServer};
+use crate::manifest::{Manifest, ManifestGame, ManifestServer, ServerStatus};
 use crate::members::Viewer;
 use crate::paths::is_safe_slug;
 
@@ -17,6 +17,10 @@ pub struct ServerListItem {
     pub game: ManifestGame,
     pub revision: u32,
     pub published_at: String,
+    #[serde(default)]
+    pub status: ServerStatus,
+    #[serde(default)]
+    pub status_message: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

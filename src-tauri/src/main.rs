@@ -13,6 +13,7 @@ use gt_core::manifest::Manifest;
 use gt_core::members::MembersAuth;
 use gt_core::memory;
 use gt_core::play::{PlayEvent, PlayRequest, play};
+use gt_core::seen;
 use gt_core::settings::Settings;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -131,15 +132,39 @@ fn system_memory() -> SystemMemory {
     }
 }
 
+#[derive(Serialize)]
+struct ServerList {
+    #[serde(flatten)]
+    fetched: Fetched<Vec<ServerListItem>>,
+    new_slugs: Vec<String>,
+}
+
 #[tauri::command]
 async fn list_servers(
     state: State<'_, AppState>,
     uuid: Option<String>,
-) -> Result<Fetched<Vec<ServerListItem>>, String> {
+) -> Result<ServerList, String> {
     let layout = state.layout.clone();
     let settings = settings_of(&state);
     let members = state.members.clone();
-    blocking(move || Catalog::new(&layout, &settings, &members).servers(uuid.as_deref())).await
+    blocking(move || {
+        let fetched =
+            Catalog::new(&layout, &settings, &members).servers(uuid.as_deref())?;
+        let trusted = !fetched.from_cache && fetched.warning.is_none();
+        let new_slugs = if trusted {
+            let slugs: Vec<String> = fetched
+                .value
+                .iter()
+                .map(|item| item.server.slug.clone())
+                .collect();
+            let key = seen::key(&settings.api_base, uuid.as_deref());
+            seen::record(&layout, &key, &slugs).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        Ok(ServerList { fetched, new_slugs })
+    })
+    .await
 }
 
 #[tauri::command]

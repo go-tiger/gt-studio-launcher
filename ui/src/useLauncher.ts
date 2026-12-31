@@ -3,9 +3,8 @@ import {
   api,
   onLauncherEvent,
   type AccountInfo,
-  type Fetched,
+  type ServerList,
   type LoginPrompt,
-  type ServerListItem,
   type Settings,
   type UiEvent,
 } from './api';
@@ -28,8 +27,9 @@ function savedSlug(): string {
 export function useLauncher() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [defaultApiBase, setDefaultApiBase] = useState('');
-  const [servers, setServers] = useState<Fetched<ServerListItem[]> | null>(null);
+  const [servers, setServers] = useState<ServerList | null>(null);
   const [loadingServers, setLoadingServers] = useState(true);
+  const [newSlugs, setNewSlugs] = useState<string[]>([]);
   const [accounts, setAccounts] = useState<AccountInfo[]>([]);
   const [accountsReady, setAccountsReady] = useState(false);
   const [uuid, setUuid] = useState('');
@@ -64,6 +64,7 @@ export function useLauncher() {
       const fetched = await api.listServers(forUuid || null);
       if (id !== request.current) return;
       setServers(fetched);
+      if (fetched.new_slugs.length > 0) setNewSlugs(fetched.new_slugs);
       setError('');
     } catch (e) {
       if (id !== request.current) return;
@@ -216,6 +217,8 @@ export function useLauncher() {
     list,
     selected,
     loadingServers,
+    newSlugs,
+    dismissNew: () => setNewSlugs([]),
     accounts,
     uuid,
     setUuid,

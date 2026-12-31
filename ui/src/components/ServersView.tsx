@@ -5,12 +5,13 @@ import ServerCard from './ServerCard';
 type Props = {
   servers: Fetched<ServerListItem[]> | null;
   selectedSlug: string | null;
+  newSlugs?: string[];
   loading: boolean;
   onPick: (slug: string) => void;
   onRefresh: () => void;
 };
 
-export default function ServersView({ servers, selectedSlug, loading, onPick, onRefresh }: Props) {
+export default function ServersView({ servers, selectedSlug, newSlugs = [], loading, onPick, onRefresh }: Props) {
   const list = servers?.value ?? [];
   return (
     <div className="page">
@@ -30,6 +31,7 @@ export default function ServersView({ servers, selectedSlug, loading, onPick, on
             key={item.server.slug}
             item={item}
             large
+            isNew={newSlugs.includes(item.server.slug)}
             selected={item.server.slug === selectedSlug}
             onPick={() => onPick(item.server.slug)}
           />

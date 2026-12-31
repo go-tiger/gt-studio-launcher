@@ -18,6 +18,7 @@ type Props = {
   onSelect: (slug: string) => void;
   onAll: () => void;
   onPlay: (slug: string) => void;
+  newSlugs?: string[];
   onStop: () => void;
   onLogin: () => void;
   onRefresh: () => void;
@@ -70,6 +71,8 @@ export default function Home(props: Props) {
     };
   } else if (!hasAccount) {
     action = { label: '로그인', onClick: props.onLogin };
+  } else if (selected.status === 'closed') {
+    action = { label: '종료된 서버', onClick: () => undefined, disabled: true };
   } else {
     action = { label: '플레이', onClick: () => props.onPlay(server.slug) };
   }
@@ -104,6 +107,16 @@ export default function Home(props: Props) {
           )}
           <h1 className={server.name.length > 16 ? 'long' : undefined} title={server.name}>{server.name}</h1>
         </div>
+        {selected.status === 'closed' && (
+          <p className="status-line closed">
+            이 서버는 종료되었습니다.{selected.statusMessage ? ` ${selected.statusMessage}` : ''}
+          </p>
+        )}
+        {selected.status === 'preparing' && (
+          <p className="status-line preparing">
+            준비 중인 서버입니다. 운영자 계정에게만 보입니다.{selected.statusMessage ? ` ${selected.statusMessage}` : ''}
+          </p>
+        )}
         {server.description && <p className="sub">{server.description}</p>}
         {(server.address || server.discordUrl || server.homepageUrl) && (
           <div className="links">
@@ -140,6 +153,7 @@ export default function Home(props: Props) {
               key={item.server.slug}
               item={item}
               selected={item.server.slug === server.slug}
+              isNew={(props.newSlugs ?? []).includes(item.server.slug)}
               onPick={() => props.onSelect(item.server.slug)}
             />
           ))}
