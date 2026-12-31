@@ -1,7 +1,9 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
+import logo from '../assets/logo.png';
 import type { AccountInfo } from '../api';
-import { initialOf, openLink, SUPPORT_URL, WEBSITE_URL } from '../lib';
+import PlayerHead from './PlayerHead';
+import { openLink, SUPPORT_URL, WEBSITE_URL } from '../lib';
 
 export type View = 'home' | 'servers' | 'shots' | 'skins' | 'account' | 'settings';
 
@@ -115,7 +117,7 @@ function AccountMenu({
       >
         {current ? (
           <>
-            <span className="topbar-avatar">{initialOf(current.username)}</span>
+            <PlayerHead uuid={current.uuid} name={current.username} className="topbar-avatar" size={64} />
             <span className="topbar-me-name">{current.username}</span>
           </>
         ) : (
@@ -136,7 +138,7 @@ function AccountMenu({
                 disabled={playing && account.uuid !== uuid}
                 onClick={pick(() => onSelectAccount(account.uuid))}
               >
-                <span className="topbar-avatar">{initialOf(account.username)}</span>
+                <PlayerHead uuid={account.uuid} name={account.username} className="topbar-avatar" size={64} />
                 <span className="topbar-menu-name">{account.username}</span>
                 {account.uuid === uuid && <span className="topbar-using">사용 중</span>}
               </button>
@@ -202,9 +204,7 @@ export default function TopBar({ view, onView, ...account }: Props) {
 
   return (
     <header className="topbar" data-tauri-drag-region>
-      <div className="topbar-logo" aria-hidden="true">
-        GT
-      </div>
+      <img className="topbar-logo" src={logo} alt="" draggable={false} />
       <nav className="topbar-tabs" aria-label="주 메뉴">
         {TABS.map((tab) => (
           <button

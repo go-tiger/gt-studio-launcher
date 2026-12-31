@@ -1,5 +1,5 @@
 import type { AccountInfo, LoginPrompt } from '../api';
-import { initialOf } from '../lib';
+import PlayerHead from './PlayerHead';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
 type Props = {
@@ -49,7 +49,7 @@ export default function AccountView({ accounts, uuid, prompt, playing, onSelect,
       <ul className="accounts">
         {accounts.map((account) => (
           <li key={account.uuid} className={account.uuid === uuid ? 'account on' : 'account'}>
-            <span className="avatar">{initialOf(account.username)}</span>
+            <PlayerHead uuid={account.uuid} name={account.username} className="avatar" size={96} />
             <div className="account-main">
               <strong>{account.username}</strong>
               <span className="note">{account.uuid}</span>
