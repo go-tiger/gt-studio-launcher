@@ -71,6 +71,10 @@ pub struct Settings {
     pub display: Display,
     #[serde(default)]
     pub java: JavaChoice,
+    #[serde(default)]
+    pub server_display: HashMap<String, Display>,
+    #[serde(default)]
+    pub server_java: HashMap<String, JavaChoice>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -87,6 +91,10 @@ struct StoredSettings {
     display: Display,
     #[serde(default, skip_serializing_if = "is_default_java")]
     java: JavaChoice,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    server_display: HashMap<String, Display>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    server_java: HashMap<String, JavaChoice>,
 }
 
 fn is_default_java(java: &JavaChoice) -> bool {
@@ -106,6 +114,8 @@ impl Default for Settings {
             default_memory: None,
             display: Display::default(),
             java: JavaChoice::Auto,
+            server_display: HashMap::new(),
+            server_java: HashMap::new(),
         }
     }
 }
@@ -140,6 +150,12 @@ impl Settings {
             default_memory: stored.default_memory,
             display: stored.display.normalized(),
             java: stored.java,
+            server_display: stored
+                .server_display
+                .into_iter()
+                .map(|(slug, display)| (slug, display.normalized()))
+                .collect(),
+            server_java: stored.server_java,
         }
     }
 
@@ -154,6 +170,8 @@ impl Settings {
             default_memory: self.default_memory,
             display: self.display,
             java: self.java,
+            server_display: self.server_display.clone(),
+            server_java: self.server_java.clone(),
         };
         let json =
             serde_json::to_string_pretty(&stored).map_err(|e| Error::Other(e.to_string()))?;
@@ -181,6 +199,37 @@ impl Settings {
 
     pub fn effective_memory_for(&self, slug: &str) -> Option<u32> {
         self.memory_for(slug).or(self.default_memory)
+    }
+
+    pub fn effective_display_for(&self, slug: &str) -> Display {
+        self.server_display.get(slug).copied().unwrap_or(self.display)
+    }
+
+    pub fn effective_java_for(&self, slug: &str) -> JavaChoice {
+        self.server_java.get(slug).copied().unwrap_or(self.java)
+    }
+
+    pub fn set_server_display(&mut self, slug: &str, display: Option<Display>) {
+        match display {
+            Some(value) => {
+                self.server_display
+                    .insert(slug.to_string(), value.normalized());
+            }
+            None => {
+                self.server_display.remove(slug);
+            }
+        }
+    }
+
+    pub fn set_server_java(&mut self, slug: &str, java: Option<JavaChoice>) {
+        match java {
+            Some(value) => {
+                self.server_java.insert(slug.to_string(), value);
+            }
+            None => {
+                self.server_java.remove(slug);
+            }
+        }
     }
 
     pub fn set_java(&mut self, java: JavaChoice) {
@@ -249,6 +298,29 @@ mod tests {
         settings.set_java(JavaChoice::System);
         assert_eq!(settings.java, JavaChoice::System);
         assert_eq!(serde_json::to_string(&JavaChoice::Bundled).unwrap(), "\"bundled\"");
+    }
+
+    #[test]
+    fn server_display_and_java_win_over_common_and_can_be_cleared() {
+        let mut settings = Settings::default();
+        settings.set_java(JavaChoice::Bundled);
+        assert_eq!(settings.effective_java_for("a"), JavaChoice::Bundled);
+        settings.set_server_java("a", Some(JavaChoice::System));
+        assert_eq!(settings.effective_java_for("a"), JavaChoice::System);
+        assert_eq!(settings.effective_java_for("b"), JavaChoice::Bundled);
+        settings.set_server_java("a", None);
+        assert_eq!(settings.effective_java_for("a"), JavaChoice::Bundled);
+
+        let full = Display {
+            fullscreen: true,
+            width: 1920,
+            height: 1080,
+        };
+        settings.set_server_display("a", Some(full));
+        assert_eq!(settings.effective_display_for("a"), full);
+        assert_eq!(settings.effective_display_for("b"), Display::default());
+        settings.set_server_display("a", None);
+        assert_eq!(settings.effective_display_for("a"), Display::default());
     }
 
     #[test]

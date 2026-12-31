@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
+export type DisplaySettings = { fullscreen: boolean; width: number; height: number };
+
 export type JavaChoice = 'auto' | 'bundled' | 'system';
 
 export type Settings = {
@@ -8,8 +10,10 @@ export type Settings = {
   optional: Record<string, Record<string, boolean>>;
   memory: Record<string, number>;
   default_memory?: number | null;
-  display?: { fullscreen: boolean; width: number; height: number };
+  display?: DisplaySettings;
   java?: JavaChoice;
+  server_display?: Record<string, DisplaySettings>;
+  server_java?: Record<string, JavaChoice>;
 };
 
 export type Screenshot = { slug: string; name: string; path: string; size: number; modified: number };
@@ -140,6 +144,10 @@ export const api = {
   setDisplay: (fullscreen: boolean, width: number, height: number) =>
     invoke<Settings>('set_display', { fullscreen, width, height }),
   setJava: (choice: JavaChoice) => invoke<Settings>('set_java', { choice }),
+  setServerDisplay: (slug: string, display: DisplaySettings | null) =>
+    invoke<Settings>('set_server_display', { slug, display }),
+  setServerJava: (slug: string, choice: JavaChoice | null) =>
+    invoke<Settings>('set_server_java', { slug, choice }),
   systemMemory: () => invoke<SystemMemory>('system_memory'),
   accounts: () => invoke<AccountInfo[]>('accounts'),
   logout: (uuid: string) => invoke<void>('logout', { uuid }),

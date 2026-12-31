@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { api, type AccountInfo, type JavaChoice, type ServerListItem, type Settings, type SystemMemory } from '../api';
+import { api, type AccountInfo, type ServerListItem, type Settings, type SystemMemory } from '../api';
 import { openLink, SUPPORT_URL, WEBSITE_URL } from '../lib';
+import { DEFAULT_DISPLAY, DisplayChips, JavaChips } from './ChoiceChips';
 import MemoryChips, { gbText } from './MemoryChips';
 import DiagnosticsPanel from './DiagnosticsPanel';
 import type { UpdateState } from '../useUpdater';
@@ -63,19 +64,6 @@ function ApiAddressForm({ current, onSave }: { current: string; onSave: (base: s
   );
 }
 
-const WINDOW_SIZES: [number, number][] = [
-  [1280, 720],
-  [1600, 900],
-  [1920, 1080],
-  [2560, 1440],
-];
-
-const JAVA_CHOICES: [JavaChoice, string][] = [
-  ['auto', '자동'],
-  ['bundled', '런처가 받는 자바'],
-  ['system', '이 PC의 자바'],
-];
-
 export default function SettingsView(props: Props) {
   const { settings, defaultApiBase, appVersion, update, updateBlocked, accounts } = props;
   const onSave = props.onSave;
@@ -84,7 +72,7 @@ export default function SettingsView(props: Props) {
   const [system, setSystem] = useState<SystemMemory | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
 
-  const display = settings?.display ?? { fullscreen: false, width: 1280, height: 720 };
+  const display = settings?.display ?? DEFAULT_DISPLAY;
   const changeDisplay = (fullscreen: boolean, width: number, height: number) =>
     void api.setDisplay(fullscreen, width, height).then(props.onSettings).catch((e) => props.onError(String(e)));
 
@@ -162,44 +150,23 @@ export default function SettingsView(props: Props) {
         <section className="cfg-card cfg-wide">
           <h2>게임 화면</h2>
           <p className="note">다음에 게임을 시작할 때부터 적용돼요.</p>
-          <div className="sd-chips" role="group" aria-label="게임 화면">
-            {WINDOW_SIZES.map(([w, h]) => (
-              <button
-                key={w}
-                type="button"
-                className={!display.fullscreen && display.width === w && display.height === h ? 'on' : ''}
-                onClick={() => changeDisplay(false, w, h)}
-              >
-                {w} x {h}
-              </button>
-            ))}
-            <button
-              type="button"
-              className={display.fullscreen ? 'on' : ''}
-              onClick={() => changeDisplay(true, display.width, display.height)}
-            >
-              전체 화면
-            </button>
-          </div>
+          <DisplayChips
+            value={display}
+            base={display}
+            onChange={(value) => value && changeDisplay(value.fullscreen, value.width, value.height)}
+          />
         </section>
 
         <section className="cfg-card cfg-wide">
           <h2>자바</h2>
           <p className="note">게임을 실행할 자바를 정해요. 잘 모르면 자동이 가장 무난해요.</p>
-          <div className="sd-chips" role="group" aria-label="자바">
-            {JAVA_CHOICES.map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={(settings?.java ?? 'auto') === id ? 'on' : ''}
-                onClick={() =>
-                  void api.setJava(id).then(props.onSettings).catch((e) => props.onError(String(e)))
-                }
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <JavaChips
+            value={settings?.java ?? 'auto'}
+            base="auto"
+            onChange={(id) =>
+              id && void api.setJava(id).then(props.onSettings).catch((e) => props.onError(String(e)))
+            }
+          />
           <p className="note">자동은 런처가 받는 자바를 먼저 쓰고, 안 되면 이 PC에 설치된 자바를 써요.</p>
         </section>
 

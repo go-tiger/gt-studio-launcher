@@ -129,8 +129,8 @@ pub fn play(
     let launch_options = LaunchOptions {
         auto_join: request.auto_join,
         memory_max_mb: settings.effective_memory_for(&request.slug),
-        display: settings.display,
-        jvm: match settings.java {
+        display: settings.effective_display_for(&request.slug),
+        jvm: match settings.effective_java_for(&request.slug) {
             crate::settings::JavaChoice::Auto => crate::game::JvmChoice::MojangThenSystem,
             crate::settings::JavaChoice::Bundled => crate::game::JvmChoice::Mojang,
             crate::settings::JavaChoice::System => crate::game::JvmChoice::System,

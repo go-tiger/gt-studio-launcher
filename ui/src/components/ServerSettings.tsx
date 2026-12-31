@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { api, type Manifest, type ServerListItem, type Settings, type SystemMemory } from '../api';
+import { api, type DisplaySettings, type JavaChoice, type Manifest, type ServerListItem, type Settings, type SystemMemory } from '../api';
 import { initialOf, versionText, webUrl } from '../lib';
+import { DEFAULT_DISPLAY, DisplayChips, JavaChips, displayText, javaText } from './ChoiceChips';
 import MemoryChips, { gbText } from './MemoryChips';
 import DiagnosticsPanel from './DiagnosticsPanel';
 
@@ -16,11 +17,13 @@ type Props = {
   onClose: () => void;
 };
 
-type Tab = 'mods' | 'memory' | 'fix';
+type Tab = 'mods' | 'memory' | 'display' | 'java' | 'fix';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'mods', label: '모드' },
   { id: 'memory', label: '메모리' },
+  { id: 'display', label: '화면' },
+  { id: 'java', label: '자바' },
   { id: 'fix', label: '문제 해결' },
 ];
 
@@ -101,6 +104,24 @@ export default function ServerSettings({ item, uuid, settings, busy, canReset, o
     }
   };
 
+  const changeDisplay = async (value: DisplaySettings | null) => {
+    try {
+      onSettings(await api.setServerDisplay(slug, value));
+    } catch (e) {
+      onError(String(e));
+    }
+  };
+
+  const changeJava = async (value: JavaChoice | null) => {
+    try {
+      onSettings(await api.setServerJava(slug, value));
+    } catch (e) {
+      onError(String(e));
+    }
+  };
+
+  const commonDisplay = settings?.display ?? DEFAULT_DISPLAY;
+  const commonJava = settings?.java ?? 'auto';
   const chosen = settings?.memory?.[slug] ?? null;
   const recommended = state.status === 'ready' ? state.manifest.memory.maxMb : null;
   const limit = system?.max_allowed_mb ?? null;
@@ -205,6 +226,32 @@ export default function ServerSettings({ item, uuid, settings, busy, canReset, o
                   : ''}
                 너무 크게 잡으면 오히려 느려질 수 있어요. 공통 값은 런처 설정에서 바꿔요.
               </p>
+            </>
+          )}
+
+          {tab === 'display' && (
+            <>
+              <div className="sd-label">게임 화면</div>
+              <DisplayChips
+                value={settings?.server_display?.[slug] ?? null}
+                base={commonDisplay}
+                followLabel={`공통 설정 따르기 (${displayText(commonDisplay)})`}
+                onChange={(value) => void changeDisplay(value)}
+              />
+              <p className="note">다음에 게임을 시작할 때부터 적용돼요. 공통 값은 런처 설정에서 바꿔요.</p>
+            </>
+          )}
+
+          {tab === 'java' && (
+            <>
+              <div className="sd-label">자바</div>
+              <JavaChips
+                value={settings?.server_java?.[slug] ?? null}
+                base={commonJava}
+                followLabel={`공통 설정 따르기 (${javaText(commonJava)})`}
+                onChange={(value) => void changeJava(value)}
+              />
+              <p className="note">공통 값은 런처 설정에서 바꿔요.</p>
             </>
           )}
 

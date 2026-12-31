@@ -160,6 +160,30 @@ fn set_java(
     Ok(settings.clone())
 }
 
+#[tauri::command]
+fn set_server_display(
+    state: State<'_, AppState>,
+    slug: String,
+    display: Option<gt_core::settings::Display>,
+) -> Result<Settings, String> {
+    let mut settings = state.settings.lock().unwrap();
+    settings.set_server_display(&slug, display);
+    settings.save(&state.layout).map_err(text)?;
+    Ok(settings.clone())
+}
+
+#[tauri::command]
+fn set_server_java(
+    state: State<'_, AppState>,
+    slug: String,
+    choice: Option<gt_core::settings::JavaChoice>,
+) -> Result<Settings, String> {
+    let mut settings = state.settings.lock().unwrap();
+    settings.set_server_java(&slug, choice);
+    settings.save(&state.layout).map_err(text)?;
+    Ok(settings.clone())
+}
+
 #[derive(Serialize)]
 struct SystemMemory {
     total_mb: Option<u32>,
@@ -486,6 +510,8 @@ fn main() {
             set_default_memory,
             set_display,
             set_java,
+            set_server_display,
+            set_server_java,
             system_memory,
             list_servers,
             get_manifest,
