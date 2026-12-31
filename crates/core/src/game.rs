@@ -283,8 +283,10 @@ pub fn launch(
     on_event: impl FnMut(GameEvent),
 ) -> Result<RunningGame> {
     let game = prepare(layout, manifest, session, options, on_event)?;
-    let game_dir = layout.game_dir(&manifest.server.slug)?;
-    let log_file = game_dir.parent().unwrap_or(&game_dir).join("last-run.log");
+    let log_file = layout.run_log(&manifest.server.slug)?;
+    if let Some(parent) = log_file.parent() {
+        fs::create_dir_all(parent).at(parent)?;
+    }
     let out = File::create(&log_file).at(&log_file)?;
     let err = out.try_clone().at(&log_file)?;
     let mut command = game.command();

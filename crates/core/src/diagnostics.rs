@@ -39,11 +39,6 @@ fn modified_secs(meta: &fs::Metadata) -> u64 {
         .unwrap_or(0)
 }
 
-fn run_log(layout: &Layout, slug: &str) -> Result<PathBuf> {
-    let game = layout.game_dir(slug)?;
-    Ok(game.parent().unwrap_or(&game).join(RUN_LOG))
-}
-
 fn is_crash_name(name: &str) -> bool {
     name.ends_with(".txt")
         && !name.contains("..")
@@ -58,7 +53,7 @@ fn path_of(layout: &Layout, slug: &str, kind: LogKind, name: &str) -> Result<Pat
     match kind {
         LogKind::Crash if is_crash_name(name) => Ok(game.join("crash-reports").join(name)),
         LogKind::Game if name == LATEST_LOG => Ok(game.join("logs").join(LATEST_LOG)),
-        LogKind::Run if name == RUN_LOG => run_log(layout, slug),
+        LogKind::Run if name == RUN_LOG => layout.run_log(slug),
         _ => Err(Error::UnsafePath(name.to_string())),
     }
 }
@@ -76,7 +71,7 @@ fn entry(kind: LogKind, name: &str, path: &std::path::Path) -> Option<LogFile> {
 pub fn list(layout: &Layout, slug: &str) -> Result<Vec<LogFile>> {
     let game = layout.game_dir(slug)?;
     let mut files = Vec::new();
-    files.extend(entry(LogKind::Run, RUN_LOG, &run_log(layout, slug)?));
+    files.extend(entry(LogKind::Run, RUN_LOG, &layout.run_log(slug)?));
     files.extend(entry(
         LogKind::Game,
         LATEST_LOG,
@@ -124,8 +119,7 @@ pub fn read(layout: &Layout, slug: &str, kind: LogKind, name: &str) -> Result<St
 }
 
 pub fn folder(layout: &Layout, slug: &str) -> Result<PathBuf> {
-    let game = layout.game_dir(slug)?;
-    let target = game.parent().map(PathBuf::from).unwrap_or(game);
+    let target = layout.game_dir(slug)?;
     if !target.is_dir() {
         return Err(Error::Other(
             "아직 이 서버를 실행한 기록이 없습니다".to_string(),
@@ -314,7 +308,8 @@ mod tests {
         fs::write(game.join("crash-reports").join("crash-a.txt"), "a").unwrap();
         fs::write(game.join("crash-reports").join("notes.md"), "x").unwrap();
         fs::write(game.join("logs").join("latest.log"), "log").unwrap();
-        fs::write(game.parent().unwrap().join("last-run.log"), "run").unwrap();
+        fs::create_dir_all(layout.run_log_dir("srv").unwrap()).unwrap();
+        fs::write(layout.run_log("srv").unwrap(), "run").unwrap();
         let files = list(&layout, "srv").unwrap();
         let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["last-run.log", "latest.log", "crash-a.txt"]);
