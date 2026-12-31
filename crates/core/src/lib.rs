@@ -9,6 +9,7 @@ pub mod hash;
 pub mod hash_cache;
 pub mod http;
 pub mod layout;
+pub mod maintenance;
 pub mod manifest;
 pub mod members;
 pub mod memory;

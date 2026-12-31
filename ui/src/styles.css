@@ -517,6 +517,11 @@ p {
 .pop-item:hover:not(:disabled) {
   background: var(--panel2);
 }
+.pop-ext {
+  float: right;
+  color: var(--muted);
+  font-size: 12px;
+}
 .pop-item:disabled {
   color: var(--muted);
   opacity: 0.5;

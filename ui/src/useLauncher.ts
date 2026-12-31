@@ -202,6 +202,15 @@ export function useLauncher() {
     [loadServers, uuid],
   );
 
+  const clearCaches = useCallback(async () => {
+    try {
+      const count = await api.clearCaches();
+      setNotice(count > 0 ? '캐시를 지웠어요. 다음 실행에서 파일을 다시 확인해요' : '지울 캐시가 없어요');
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
   const startLogin = useCallback(async () => {
     setError('');
     try {
@@ -271,6 +280,7 @@ export function useLauncher() {
     startUpdate: (target: string) => startPlay(target, 'update'),
     startVerify: (target: string) => startPlay(target, 'verify'),
     checkUpdate,
+    clearCaches,
     notice,
     dismissNotice: () => setNotice(''),
     stop: () => void api.stop(),

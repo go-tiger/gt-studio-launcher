@@ -18,6 +18,7 @@ type Props = {
   onUpdate: (slug: string) => void;
   onCheckUpdate: (slug: string) => void;
   onVerify: (slug: string) => void;
+  onClearCache: () => void;
   onError: (message: string) => void;
   onStop: () => void;
   onLogin: () => void;
@@ -104,6 +105,9 @@ export default function Home(props: Props) {
   };
   const openFolder = () => {
     api.openLogsFolder(server.slug).catch((e) => props.onError(String(e)));
+  };
+  const openScreenshots = () => {
+    api.openScreenshotsFolder(server.slug).catch((e) => props.onError(String(e)));
   };
 
   return (
@@ -215,12 +219,35 @@ export default function Home(props: Props) {
                 >
                   파일 검사
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pop-item"
+                  disabled={busy}
+                  onClick={pick(props.onClearCache)}
+                >
+                  캐시 지우기
+                </button>
                 <div className="pop-sep" />
                 <button type="button" role="menuitem" className="pop-item" onClick={pick(props.onToggleLog)}>
                   {logOpen ? '실행 기록 닫기' : '실행 기록 보기'}
                 </button>
+                <button type="button" role="menuitem" className="pop-item" onClick={pick(openScreenshots)}>
+                  스크린샷 폴더
+                </button>
                 <button type="button" role="menuitem" className="pop-item" onClick={pick(openFolder)}>
                   게임 폴더 열기
+                </button>
+                <div className="pop-sep" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pop-item"
+                  disabled={!server.discordUrl}
+                  title={server.discordUrl ? undefined : '이 서버에 문의 채널이 등록되어 있지 않아요'}
+                  onClick={pick(() => openLink(server.discordUrl))}
+                >
+                  문제 신고<span className="pop-ext" aria-hidden="true">&#8599;</span>
                 </button>
               </div>
             )}

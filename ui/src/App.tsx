@@ -92,6 +92,7 @@ export function App() {
               onUpdate={(slug) => void launcher.startUpdate(slug)}
               onCheckUpdate={(slug) => void launcher.checkUpdate(slug)}
               onVerify={(slug) => void launcher.startVerify(slug)}
+              onClearCache={() => void launcher.clearCaches()}
               onStop={launcher.stop}
               onLogin={login}
               onRefresh={() => void launcher.refresh()}

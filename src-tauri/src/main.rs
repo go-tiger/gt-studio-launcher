@@ -10,6 +10,7 @@ use gt_core::data_dir;
 use gt_core::diagnostics::{self, LogFile, LogKind};
 use gt_core::error::Error;
 use gt_core::layout::Layout;
+use gt_core::maintenance;
 use gt_core::manifest::Manifest;
 use gt_core::members::MembersAuth;
 use gt_core::memory;
@@ -350,6 +351,26 @@ fn open_logs_folder(
         .map_err(text)
 }
 
+#[tauri::command]
+fn open_screenshots_folder(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    slug: String,
+) -> Result<(), String> {
+    let path = maintenance::screenshots_folder(&state.layout, &slug).map_err(text)?;
+    app.opener()
+        .open_path(path.to_string_lossy().into_owned(), None::<&str>)
+        .map_err(text)
+}
+
+#[tauri::command]
+fn clear_caches(state: State<'_, AppState>) -> Result<usize, String> {
+    if state.current.lock().unwrap().is_some() {
+        return Err("실행 중에는 캐시를 지울 수 없습니다".to_string());
+    }
+    maintenance::clear_caches(&state.layout).map_err(text)
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -385,6 +406,8 @@ fn main() {
             begin_login,
             play_server,
             update_server,
+            open_screenshots_folder,
+            clear_caches,
             verify_server,
             stop_game,
             list_logs,

@@ -143,6 +143,8 @@ export const api = {
   readLog: (slug: string, kind: LogKind, name: string) =>
     invoke<string>('read_log', { slug, kind, name }),
   openLogsFolder: (slug: string) => invoke<void>('open_logs_folder', { slug }),
+  openScreenshotsFolder: (slug: string) => invoke<void>('open_screenshots_folder', { slug }),
+  clearCaches: () => invoke<number>('clear_caches'),
 };
 
 export function onLauncherEvent(
