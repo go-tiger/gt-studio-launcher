@@ -13,7 +13,7 @@ use crate::layout::Layout;
 use crate::manifest::ServerStatus;
 use crate::members::MembersAuth;
 use crate::settings::Settings;
-use crate::sync::{SyncEvent, SyncOptions, sync};
+use crate::sync::{SyncEvent, SyncOptions, reset_managed_dirs, sync};
 use crate::synced;
 
 #[derive(Debug, Clone, Serialize)]
@@ -34,6 +34,7 @@ pub struct PlayRequest {
     pub auto_join: bool,
     pub launch: bool,
     pub recheck: bool,
+    pub reset: bool,
 }
 
 fn check(cancel: &AtomicBool) -> Result<()> {
@@ -86,15 +87,26 @@ pub fn play(
     }
     check(cancel)?;
 
+    if request.reset {
+        phase(&mut on_event, "게임 파일을 초기화하는 중");
+        reset_managed_dirs(layout, &manifest)?;
+        check(cancel)?;
+    }
+
     phase(&mut on_event, "모드와 파일을 맞추는 중");
     let options = SyncOptions {
         optional: request.optional.clone(),
-        recheck: request.recheck,
+        recheck: request.recheck || request.reset,
     };
     let report = sync(layout, &manifest, &options, |event| {
         on_event(PlayEvent::Sync { event });
     })?;
-    if request.recheck {
+    if request.reset {
+        phase(
+            &mut on_event,
+            "게임 파일을 초기화했습니다. 서버 파일을 다시 맞췄습니다",
+        );
+    } else if request.recheck {
         let fixed = report.linked + report.copied + report.removed.len();
         let text = if fixed == 0 && report.downloaded == 0 && report.repaired_store == 0 {
             "파일 검사를 마쳤습니다. 문제가 있는 파일은 없습니다".to_string()

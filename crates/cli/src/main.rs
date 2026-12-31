@@ -361,6 +361,7 @@ fn run_play(layout: &Layout, flags: &Flags) -> ExitCode {
         auto_join: one(flags, "join").is_some(),
         launch: one(flags, "launch").is_some(),
         recheck: one(flags, "recheck").is_some(),
+        reset: false,
     };
     let members = MembersAuth::new();
     let cancel = AtomicBool::new(false);

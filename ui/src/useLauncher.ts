@@ -123,7 +123,7 @@ export function useLauncher() {
         if (ev.kind === 'phase') {
           next(ev.name, null);
           log(ev.name);
-          if (ev.name.startsWith('파일 검사를 마쳤습니다')) setNotice(ev.name);
+          if (ev.name.startsWith('파일 검사를 마쳤습니다') || ev.name.startsWith('게임 파일을 초기화했습니다')) setNotice(ev.name);
         } else if (ev.kind === 'sync') {
           const sync = ev.event;
           if (sync.kind === 'download') {
@@ -167,7 +167,7 @@ export function useLauncher() {
   }, []);
 
   const startPlay = useCallback(
-    async (target: string, mode: 'play' | 'update' | 'verify' = 'play') => {
+    async (target: string, mode: 'play' | 'update' | 'verify' | 'reset' = 'play') => {
       setError('');
       setLogs([]);
       playing.current = target;
@@ -177,7 +177,9 @@ export function useLauncher() {
           ? api.updateServer(target, uuid)
           : mode === 'verify'
             ? api.verifyServer(target, uuid)
-            : api.play(target, uuid));
+            : mode === 'reset'
+              ? api.resetServer(target, uuid)
+              : api.play(target, uuid));
       } catch (e) {
         playing.current = '';
         setPlay({ phase: 'idle' });
@@ -279,6 +281,7 @@ export function useLauncher() {
     startPlay,
     startUpdate: (target: string) => startPlay(target, 'update'),
     startVerify: (target: string) => startPlay(target, 'verify'),
+    startReset: (target: string) => startPlay(target, 'reset'),
     checkUpdate,
     clearCaches,
     notice,

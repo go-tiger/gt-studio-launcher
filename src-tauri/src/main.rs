@@ -251,6 +251,7 @@ fn start_play(
     uuid: String,
     launch: bool,
     recheck: bool,
+    reset: bool,
 ) -> Result<(), String> {
     let cancel = Arc::new(AtomicBool::new(false));
     {
@@ -270,6 +271,7 @@ fn start_play(
         auto_join: true,
         launch,
         recheck,
+        reset,
     };
     std::thread::spawn(move || {
         let emitter = app.clone();
@@ -294,7 +296,7 @@ fn play_server(
     slug: String,
     uuid: String,
 ) -> Result<(), String> {
-    start_play(app, state, slug, uuid, true, false)
+    start_play(app, state, slug, uuid, true, false, false)
 }
 
 #[tauri::command]
@@ -304,7 +306,7 @@ fn update_server(
     slug: String,
     uuid: String,
 ) -> Result<(), String> {
-    start_play(app, state, slug, uuid, false, false)
+    start_play(app, state, slug, uuid, false, false, false)
 }
 
 #[tauri::command]
@@ -314,7 +316,17 @@ fn verify_server(
     slug: String,
     uuid: String,
 ) -> Result<(), String> {
-    start_play(app, state, slug, uuid, false, true)
+    start_play(app, state, slug, uuid, false, true, false)
+}
+
+#[tauri::command]
+fn reset_server(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    slug: String,
+    uuid: String,
+) -> Result<(), String> {
+    start_play(app, state, slug, uuid, false, false, true)
 }
 
 #[tauri::command]
@@ -447,6 +459,7 @@ fn main() {
             screenshot_image,
             open_data_folder,
             verify_server,
+            reset_server,
             stop_game,
             list_logs,
             read_log,

@@ -100,6 +100,20 @@ fn is_linkable(path: &str) -> bool {
             && lower.ends_with(".zip"))
 }
 
+pub fn reset_managed_dirs(layout: &Layout, manifest: &Manifest) -> Result<usize> {
+    manifest.validate()?;
+    let game_dir = layout.game_dir(&manifest.server.slug)?;
+    let mut removed = 0;
+    for dir in &manifest.managed_dirs {
+        let path = game_dir.join(dir);
+        if path.is_dir() {
+            fs::remove_dir_all(&path).at(&path)?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
 pub fn sync(
     layout: &Layout,
     manifest: &Manifest,

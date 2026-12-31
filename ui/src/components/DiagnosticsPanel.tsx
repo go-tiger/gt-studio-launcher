@@ -4,6 +4,8 @@ import { bytesText, dateText } from '../lib';
 
 type Props = {
   servers: ServerListItem[];
+  fixedSlug?: string;
+  embedded?: boolean;
 };
 
 function labelOf(file: LogFile): string {
@@ -16,8 +18,8 @@ function keyOf(file: LogFile): string {
   return `${file.kind}:${file.name}`;
 }
 
-export default function DiagnosticsPanel({ servers }: Props) {
-  const [slug, setSlug] = useState('');
+export default function DiagnosticsPanel({ servers, fixedSlug, embedded = false }: Props) {
+  const [slug, setSlug] = useState(fixedSlug ?? '');
   const [files, setFiles] = useState<LogFile[] | null>(null);
   const [picked, setPicked] = useState<LogFile | null>(null);
   const [content, setContent] = useState('');
@@ -73,8 +75,8 @@ export default function DiagnosticsPanel({ servers }: Props) {
   }
 
   return (
-    <section className="panel wide">
-      <h2>문제 해결</h2>
+    <section className={embedded ? 'diag-embedded' : 'panel wide'}>
+      {embedded ? <div className="sd-label">실행 기록과 크래시 보고서</div> : <h2>문제 해결</h2>}
       <p className="note">
         게임이 켜지지 않거나 중간에 꺼질 때 로그와 크래시 보고서를 볼 수 있습니다. 로그인 토큰과 PC 사용자 폴더 이름은
         자동으로 가려집니다. 게임 안의 닉네임 같은 내용은 그대로이니, 다른 사람에게 보내기 전에 한 번 확인해 주세요.
@@ -84,6 +86,7 @@ export default function DiagnosticsPanel({ servers }: Props) {
       ) : (
         <>
           <div className="row">
+            {!fixedSlug && (
             <select
               aria-label="서버"
               value={current}
@@ -95,6 +98,7 @@ export default function DiagnosticsPanel({ servers }: Props) {
                 </option>
               ))}
             </select>
+            )}
             <button type="button" className="ghost" onClick={() => void load(current)}>
               새로고침
             </button>

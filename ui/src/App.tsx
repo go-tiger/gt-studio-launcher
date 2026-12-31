@@ -3,7 +3,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import AccountView from './components/AccountView';
 import Home from './components/Home';
 import LogPanel from './components/LogPanel';
-import ModsPanel from './components/ModsPanel';
+import ServerSettings from './components/ServerSettings';
 import ScreenshotsView from './components/ScreenshotsView';
 import ServersView from './components/ServersView';
 import SettingsView from './components/SettingsView';
@@ -106,13 +106,18 @@ export function App() {
               <LogPanel logs={launcher.logs} onClear={launcher.clearLogs} onClose={() => setLogOpen(false)} />
             )}
             {modsOpen && selected && (
-              <ModsPanel
-                slug={selected.server.slug}
-                name={selected.server.name}
+              <ServerSettings
+                item={selected}
                 uuid={uuid}
                 settings={launcher.settings}
+                busy={play.phase !== 'idle'}
+                canReset={accounts.length > 0 && selected.status !== 'closed'}
                 onSettings={launcher.setSettings}
                 onError={launcher.setError}
+                onReset={(slug) => {
+                  setModsOpen(false);
+                  void launcher.startReset(slug);
+                }}
                 onClose={() => setModsOpen(false)}
               />
             )}

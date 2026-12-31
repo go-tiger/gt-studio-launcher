@@ -218,6 +218,38 @@ fn recheck_reports_files_that_were_deleted_from_the_game_folder() {
 }
 
 #[test]
+fn reset_removes_managed_folders_but_keeps_everything_else() {
+    let a = item("mods/a.jar", "mods/a/a.jar", "mod-a-content");
+    let server = serve(&[&a]);
+    let root = temp_root("reset");
+    let layout = Layout::new(&root);
+    let m = manifest(&server, "srv-a", 1, &[a]);
+
+    run(&layout, &m, &SyncOptions::default());
+    let game = layout.game_dir("srv-a").unwrap();
+    fs::write(game.join("mods/extra.jar"), "user").unwrap();
+    fs::create_dir_all(game.join("saves/world")).unwrap();
+    fs::write(game.join("saves/world/level.dat"), "world").unwrap();
+    fs::create_dir_all(game.join("screenshots")).unwrap();
+    fs::write(game.join("screenshots/a.png"), "img").unwrap();
+
+    let removed = gt_core::sync::reset_managed_dirs(&layout, &m).unwrap();
+    assert_eq!(removed, 1);
+    assert!(!game.join("mods").exists());
+    assert_eq!(
+        fs::read_to_string(game.join("saves/world/level.dat")).unwrap(),
+        "world"
+    );
+    assert!(game.join("screenshots/a.png").is_file());
+
+    let report = run(&layout, &m, &SyncOptions::default());
+    assert_eq!(report.linked + report.copied, 1, "{report:?}");
+    assert!(game.join("mods/a.jar").is_file());
+    assert!(!game.join("mods/extra.jar").exists());
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn two_servers_share_one_store_copy() {
     let shared = item("mods/shared.jar", "mods/shared/shared.jar", "shared-mod");
     let only_b = item("mods/b.jar", "mods/b/b.jar", "only-b");
