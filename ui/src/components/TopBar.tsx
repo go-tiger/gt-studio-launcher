@@ -1,7 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
 import type { AccountInfo } from '../api';
-import { initialOf } from '../lib';
+import { initialOf, openLink, SUPPORT_URL, WEBSITE_URL } from '../lib';
 
 export type View = 'home' | 'servers' | 'account' | 'settings';
 
@@ -13,15 +13,16 @@ type Props = {
   accounts: AccountInfo[];
   uuid: string;
   playing: boolean;
+  appVersion: string;
   onSelectAccount: (uuid: string) => void;
   onAddAccount: () => void;
   onLogout: (uuid: string) => void;
+  onOpenSettings: () => void;
 };
 
 const TABS: { view: View; label: string }[] = [
   { view: 'home', label: '플레이' },
   { view: 'servers', label: '서버 목록' },
-  { view: 'settings', label: '설정' },
 ];
 
 function currentWindow(): Controls | null {
@@ -65,9 +66,11 @@ function AccountMenu({
   accounts,
   uuid,
   playing,
+  appVersion,
   onSelectAccount,
   onAddAccount,
   onLogout,
+  onOpenSettings,
 }: Omit<Props, 'view' | 'onView'>) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -94,13 +97,10 @@ function AccountMenu({
     action();
   };
 
-  if (!current) {
-    return (
-      <button type="button" className="topbar-login" onClick={pick(onAddAccount)}>
-        로그인
-      </button>
-    );
-  }
+  const quit = () => {
+    const win = currentWindow();
+    if (win) void win.close().catch(() => undefined);
+  };
 
   return (
     <div className="topbar-account" ref={box}>
@@ -111,8 +111,14 @@ function AccountMenu({
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="topbar-avatar">{initialOf(current.username)}</span>
-        <span className="topbar-me-name">{current.username}</span>
+        {current ? (
+          <>
+            <span className="topbar-avatar">{initialOf(current.username)}</span>
+            <span className="topbar-me-name">{current.username}</span>
+          </>
+        ) : (
+          <span className="topbar-me-name topbar-me-guest">로그인 안 됨</span>
+        )}
         <svg viewBox="0 0 10 10" aria-hidden="true" className="topbar-caret">
           <path d="M2 3.5l3 3 3-3" />
         </svg>
@@ -143,20 +149,41 @@ function AccountMenu({
               </button>
             </div>
           ))}
-          <div className="topbar-menu-sep" />
           <button type="button" role="menuitem" className="topbar-menu-item" onClick={pick(onAddAccount)}>
-            계정 추가
+            <span className="topbar-menu-ic" aria-hidden="true">
+              +
+            </span>
+            {current ? '계정 추가' : '로그인'}
           </button>
           <div className="topbar-menu-sep" />
-          <button
-            type="button"
-            role="menuitem"
-            className="topbar-menu-item danger"
-            disabled={playing}
-            onClick={pick(() => onLogout(uuid))}
-          >
-            로그아웃
+          <button type="button" role="menuitem" className="topbar-menu-item" onClick={pick(() => openLink(WEBSITE_URL))}>
+            웹사이트 프로필<span className="topbar-menu-ext" aria-hidden="true">&#8599;</span>
           </button>
+          <button type="button" role="menuitem" className="topbar-menu-item" onClick={pick(() => openLink(SUPPORT_URL))}>
+            지원<span className="topbar-menu-ext" aria-hidden="true">&#8599;</span>
+          </button>
+          <div className="topbar-menu-sep" />
+          <button type="button" role="menuitem" className="topbar-menu-item" onClick={pick(onOpenSettings)}>
+            런처 설정
+          </button>
+          {current && (
+            <button
+              type="button"
+              role="menuitem"
+              className="topbar-menu-item"
+              disabled={playing}
+              onClick={pick(() => onLogout(uuid))}
+            >
+              로그아웃
+            </button>
+          )}
+          <button type="button" role="menuitem" className="topbar-menu-item danger" onClick={pick(quit)}>
+            닫기
+          </button>
+          <div className="topbar-menu-ver">
+            <span>런처 버전</span>
+            <span>{appVersion || '-'}</span>
+          </div>
         </div>
       )}
     </div>

@@ -1,6 +1,9 @@
 import { openUrl } from '@tauri-apps/plugin-opener';
 import type { ServerListItem } from './api';
 
+export const WEBSITE_URL = 'https://studio.gotiger.dev';
+export const SUPPORT_URL = 'https://discord.gg/am48Cvufun';
+
 export const LOADER_NAMES = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge' };
 
 export function percentOf(size: number, total: number): number | null {

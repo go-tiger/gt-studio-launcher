@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import type { ServerListItem, Settings } from '../api';
+import { useEffect, useState } from 'react';
+import { api, type AccountInfo, type ServerListItem, type Settings } from '../api';
+import { openLink, SUPPORT_URL, WEBSITE_URL } from '../lib';
 import DiagnosticsPanel from './DiagnosticsPanel';
 import type { UpdateState } from '../useUpdater';
 
@@ -10,6 +11,8 @@ type Props = {
   appVersion: string;
   update: UpdateState;
   updateBlocked: boolean;
+  accounts: AccountInfo[];
+  onLogoutAll: () => void;
   onSave: (base: string) => void;
   onReset: () => void;
   onCheckUpdate: () => void;
@@ -58,54 +61,133 @@ function ApiAddressForm({ current, onSave }: { current: string; onSave: (base: s
 }
 
 export default function SettingsView(props: Props) {
-  const { settings, defaultApiBase, appVersion, update, updateBlocked } = props;
+  const { settings, defaultApiBase, appVersion, update, updateBlocked, accounts } = props;
   const onSave = props.onSave;
   const current = settings?.api_base ?? '';
+  const [dataPath, setDataPath] = useState('');
+  const [confirmWipe, setConfirmWipe] = useState(false);
+
+  useEffect(() => {
+    api.dataFolder().then(setDataPath).catch(() => undefined);
+  }, []);
 
   return (
-    <div className="page">
+    <div className="page cfg">
       <div className="page-head">
-        <h1>설정</h1>
+        <h1>런처 설정</h1>
+        <span className="note">런처 전체에 적용돼요. 서버별 값은 서버 설정에서 바꿔요.</span>
       </div>
-      <section className="panel">
-        <h2>런처 버전</h2>
-        <p>
-          GT Studio Launcher {appVersion}
-        </p>
-        <div className="row">
-          <button
-            type="button"
-            className="ghost"
-            onClick={props.onCheckUpdate}
-            disabled={update.status === 'checking' || update.status === 'downloading'}
-          >
-            업데이트 확인
-          </button>
-          {update.status === 'available' && (
-            <button type="button" className="primary" onClick={props.onInstallUpdate} disabled={updateBlocked}>
-              지금 업데이트
-            </button>
-          )}
-        </div>
-        {update.status !== 'idle' && <p className="note">{updateText(update)}</p>}
-        {update.status === 'available' && updateBlocked && (
-          <p className="note">게임을 끄거나 받기를 마친 뒤에 업데이트할 수 있습니다.</p>
-        )}
-      </section>
-      <section className="panel">
-        <h2>서버 주소</h2>
-        <p className="note">서버 목록과 모드 정보를 받아 오는 GT Studio 주소입니다.</p>
-        <ApiAddressForm key={current} current={current} onSave={onSave} />
-        {defaultApiBase && current !== defaultApiBase && (
-          <div className="row">
-            <button type="button" className="ghost" onClick={props.onReset}>
-              기본 주소로 되돌리기
-            </button>
-            <span className="note">{defaultApiBase}</span>
+      <div className="cfg-grid">
+        <section className="cfg-card">
+          <h2>런처 업데이트</h2>
+          <div className="cfg-kv">
+            <span>현재 버전</span>
+            <code>{appVersion || '-'}</code>
           </div>
-        )}
-      </section>
-      <DiagnosticsPanel servers={props.servers} />
+          {update.status !== 'idle' && <p className="note">{updateText(update)}</p>}
+          {update.status === 'available' && updateBlocked && (
+            <p className="note">게임을 끄거나 받기를 마친 뒤에 업데이트할 수 있어요.</p>
+          )}
+          <div className="row">
+            <button
+              type="button"
+              className="ghost"
+              onClick={props.onCheckUpdate}
+              disabled={update.status === 'checking' || update.status === 'downloading'}
+            >
+              지금 확인
+            </button>
+            {update.status === 'available' && (
+              <button type="button" className="primary" onClick={props.onInstallUpdate} disabled={updateBlocked}>
+                지금 업데이트
+              </button>
+            )}
+          </div>
+        </section>
+
+        <section className="cfg-card">
+          <h2>저장 위치</h2>
+          <code className="cfg-path">{dataPath || '-'}</code>
+          <p className="note">게임 폴더, 모드 보관소, 로그가 모두 이 아래에 있어요.</p>
+          <div className="row">
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => void api.openDataFolder().catch(() => undefined)}
+              disabled={!dataPath}
+            >
+              폴더 열기
+            </button>
+          </div>
+        </section>
+
+        <section className="cfg-card cfg-wide">
+          <h2>서버 연결</h2>
+          <p className="note">서버 목록과 모드 정보를 받아 오는 주소예요. 바꾸면 목록을 다시 불러와요.</p>
+          <ApiAddressForm key={current} current={current} onSave={onSave} />
+          {defaultApiBase && current !== defaultApiBase && (
+            <div className="row">
+              <button type="button" className="ghost" onClick={props.onReset}>
+                기본 주소로 되돌리기
+              </button>
+              <span className="note">{defaultApiBase}</span>
+            </div>
+          )}
+        </section>
+
+        <section className="cfg-card">
+          <h2>계정 보안</h2>
+          <p className="note">
+            로그인 정보는 파일이 아니라 Windows 자격 증명 관리자에 보관해요. 계정 목록 파일에는 이름만 남아요.
+          </p>
+          {accounts.length === 0 ? (
+            <p className="note">로그인한 계정이 없어요.</p>
+          ) : confirmWipe ? (
+            <div className="row">
+              <span className="note">{accounts.length}개 계정에서 모두 로그아웃할까요?</span>
+              <button
+                type="button"
+                className="ghost danger"
+                onClick={() => {
+                  setConfirmWipe(false);
+                  props.onLogoutAll();
+                }}
+              >
+                로그아웃
+              </button>
+              <button type="button" className="ghost" onClick={() => setConfirmWipe(false)}>
+                취소
+              </button>
+            </div>
+          ) : (
+            <div className="row">
+              <button type="button" className="ghost danger" onClick={() => setConfirmWipe(true)} disabled={updateBlocked}>
+                모든 계정에서 로그아웃
+              </button>
+            </div>
+          )}
+        </section>
+
+        <section className="cfg-card">
+          <h2>정보</h2>
+          <div className="cfg-kv">
+            <span>라이선스</span>
+            <code>Apache-2.0</code>
+          </div>
+          <div className="row">
+            <button type="button" className="ghost" onClick={() => openLink(WEBSITE_URL)}>
+              웹사이트
+            </button>
+            <button type="button" className="ghost" onClick={() => openLink(SUPPORT_URL)}>
+              지원
+            </button>
+          </div>
+        </section>
+
+        <div className="cfg-wide">
+          <DiagnosticsPanel servers={props.servers} />
+        </div>
+      </div>
     </div>
   );
 }

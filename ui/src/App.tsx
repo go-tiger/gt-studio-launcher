@@ -41,7 +41,9 @@ export function App() {
         playing={play.phase !== 'idle'}
         onSelectAccount={launcher.setUuid}
         onAddAccount={login}
+        appVersion={appVersion}
         onLogout={(target) => void launcher.logout(target)}
+        onOpenSettings={() => setView('settings')}
       />
       <main className="stage">
         <UpdateBanner state={updater.state} blocked={play.phase !== 'idle'} onInstall={() => void updater.install()} />
@@ -152,6 +154,8 @@ export function App() {
             appVersion={appVersion}
             update={updater.state}
             updateBlocked={play.phase !== 'idle'}
+            accounts={accounts}
+            onLogoutAll={() => accounts.forEach((item) => void launcher.logout(item.uuid))}
             onSave={(base) => void launcher.saveApiBase(base)}
             onReset={() => void launcher.resetApiBase()}
             onCheckUpdate={() => void updater.checkNow(false)}

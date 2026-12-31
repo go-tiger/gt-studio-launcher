@@ -145,6 +145,8 @@ export const api = {
   openLogsFolder: (slug: string) => invoke<void>('open_logs_folder', { slug }),
   openScreenshotsFolder: (slug: string) => invoke<void>('open_screenshots_folder', { slug }),
   clearCaches: () => invoke<number>('clear_caches'),
+  dataFolder: () => invoke<string>('data_folder'),
+  openDataFolder: () => invoke<void>('open_data_folder'),
 };
 
 export function onLauncherEvent(

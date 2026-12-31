@@ -161,7 +161,8 @@ async fn list_servers(
                 .map(|item| item.server.slug.clone())
                 .collect();
             let key = seen::key(&settings.api_base, uuid.as_deref());
-            seen::record(&layout, &key, &slugs).unwrap_or_default()
+            let fresh = seen::record(&layout, &key, &slugs).unwrap_or_default();
+            if uuid.is_some() { fresh } else { Vec::new() }
         } else {
             Vec::new()
         };
@@ -364,6 +365,21 @@ fn open_screenshots_folder(
 }
 
 #[tauri::command]
+fn data_folder(state: State<'_, AppState>) -> String {
+    state.layout.root().to_string_lossy().into_owned()
+}
+
+#[tauri::command]
+fn open_data_folder(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    app.opener()
+        .open_path(
+            state.layout.root().to_string_lossy().into_owned(),
+            None::<&str>,
+        )
+        .map_err(text)
+}
+
+#[tauri::command]
 fn clear_caches(state: State<'_, AppState>) -> Result<usize, String> {
     if state.current.lock().unwrap().is_some() {
         return Err("실행 중에는 캐시를 지울 수 없습니다".to_string());
@@ -408,6 +424,8 @@ fn main() {
             update_server,
             open_screenshots_folder,
             clear_caches,
+            data_folder,
+            open_data_folder,
             verify_server,
             stop_game,
             list_logs,
