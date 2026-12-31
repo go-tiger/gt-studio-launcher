@@ -93,6 +93,14 @@ export type PlayEvent =
   | { kind: 'started'; pid: number }
   | { kind: 'exited'; success: boolean; code: number | null };
 
+export type LogKind = 'crash' | 'game' | 'run';
+export type LogFile = {
+  kind: LogKind;
+  name: string;
+  size: number;
+  modified: number;
+};
+
 export type UiEvent =
   | { kind: 'play'; event: PlayEvent }
   | { kind: 'login'; account: AccountInfo | null; error: string | null }
@@ -115,6 +123,10 @@ export const api = {
   play: (slug: string, uuid: string) =>
     invoke<void>('play_server', { slug, uuid }),
   stop: () => invoke<void>('stop_game'),
+  listLogs: (slug: string) => invoke<LogFile[]>('list_logs', { slug }),
+  readLog: (slug: string, kind: LogKind, name: string) =>
+    invoke<string>('read_log', { slug, kind, name }),
+  openLogsFolder: (slug: string) => invoke<void>('open_logs_folder', { slug }),
 };
 
 export function onLauncherEvent(

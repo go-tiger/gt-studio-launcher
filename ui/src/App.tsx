@@ -112,6 +112,7 @@ export function App() {
         {view === 'settings' && (
           <SettingsView
             settings={launcher.settings}
+            servers={launcher.list}
             defaultApiBase={launcher.defaultApiBase}
             appVersion={appVersion}
             update={updater.state}

@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import type { Settings } from '../api';
+import type { ServerListItem, Settings } from '../api';
+import DiagnosticsPanel from './DiagnosticsPanel';
 import type { UpdateState } from '../useUpdater';
 
 type Props = {
   settings: Settings | null;
+  servers: ServerListItem[];
   defaultApiBase: string;
   appVersion: string;
   update: UpdateState;
@@ -103,6 +105,7 @@ export default function SettingsView(props: Props) {
           </div>
         )}
       </section>
+      <DiagnosticsPanel servers={props.servers} />
     </div>
   );
 }

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use gt_core::api::{Fetched, ServerListItem};
 use gt_core::auth::{AccountInfo, Accounts, DEFAULT_APP_ID, LoginPrompt};
 use gt_core::catalog::Catalog;
+use gt_core::diagnostics::{self, LogFile, LogKind};
 use gt_core::error::Error;
 use gt_core::layout::Layout;
 use gt_core::manifest::Manifest;
@@ -14,6 +15,7 @@ use gt_core::play::{PlayEvent, PlayRequest, play};
 use gt_core::settings::Settings;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 const EVENT: &str = "launcher";
 
@@ -222,6 +224,31 @@ fn stop_game(state: State<'_, AppState>) {
     }
 }
 
+#[tauri::command]
+async fn list_logs(state: State<'_, AppState>, slug: String) -> Result<Vec<LogFile>, String> {
+    let layout = state.layout.clone();
+    blocking(move || diagnostics::list(&layout, &slug)).await
+}
+
+#[tauri::command]
+async fn read_log(
+    state: State<'_, AppState>,
+    slug: String,
+    kind: LogKind,
+    name: String,
+) -> Result<String, String> {
+    let layout = state.layout.clone();
+    blocking(move || diagnostics::read(&layout, &slug, kind, &name)).await
+}
+
+#[tauri::command]
+fn open_logs_folder(app: AppHandle, state: State<'_, AppState>, slug: String) -> Result<(), String> {
+    let path = diagnostics::folder(&state.layout, &slug).map_err(text)?;
+    app.opener()
+        .open_path(path.to_string_lossy().into_owned(), None::<&str>)
+        .map_err(text)
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -253,6 +280,9 @@ fn main() {
             begin_login,
             play_server,
             stop_game,
+            list_logs,
+            read_log,
+            open_logs_folder,
         ])
         .run(tauri::generate_context!())
         .expect("실행하지 못했습니다");
