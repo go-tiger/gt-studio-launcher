@@ -277,6 +277,7 @@ export function useLauncher() {
     clearLogs: () => setLogs([]),
     error,
     setError,
+    setNotice,
     selectSlug,
     startPlay,
     startUpdate: (target: string) => startPlay(target, 'update'),

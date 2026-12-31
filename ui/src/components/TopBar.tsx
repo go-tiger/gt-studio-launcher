@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AccountInfo } from '../api';
 import { initialOf, openLink, SUPPORT_URL, WEBSITE_URL } from '../lib';
 
-export type View = 'home' | 'servers' | 'shots' | 'account' | 'settings';
+export type View = 'home' | 'servers' | 'shots' | 'skins' | 'account' | 'settings';
 
 type Controls = ReturnType<typeof getCurrentWindow>;
 
@@ -24,6 +24,7 @@ const TABS: { view: View; label: string }[] = [
   { view: 'home', label: '플레이' },
   { view: 'servers', label: '서버 목록' },
   { view: 'shots', label: '스크린샷' },
+  { view: 'skins', label: '스킨' },
 ];
 
 function currentWindow(): Controls | null {

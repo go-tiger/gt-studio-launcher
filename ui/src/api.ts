@@ -16,6 +16,12 @@ export type Settings = {
   server_java?: Record<string, JavaChoice>;
 };
 
+export type Skin = { url: string; slim: boolean };
+export type Cape = { id: string; name: string; url: string; active: boolean };
+export type SkinProfile = { name: string; skin: Skin | null; capes: Cape[] };
+
+export type LibrarySkin = { id: string; name: string; slim: boolean; cape?: string | null };
+
 export type Screenshot = { slug: string; name: string; path: string; size: number; modified: number };
 
 export type SystemMemory = { total_mb: number | null; max_allowed_mb: number | null };
@@ -148,6 +154,25 @@ export const api = {
     invoke<Settings>('set_server_display', { slug, display }),
   setServerJava: (slug: string, choice: JavaChoice | null) =>
     invoke<Settings>('set_server_java', { slug, choice }),
+  skinProfile: (uuid: string) => invoke<SkinProfile>('skin_profile', { uuid }),
+  skinTexture: (url: string) => invoke<ArrayBuffer>('skin_texture', { url }),
+  uploadSkin: (uuid: string, slim: boolean, png: number[]) =>
+    invoke<SkinProfile>('upload_skin', { uuid, slim, png }),
+  resetSkin: (uuid: string) => invoke<SkinProfile>('reset_skin', { uuid }),
+  setCape: (uuid: string, capeId: string | null) => invoke<SkinProfile>('set_cape', { uuid, capeId }),
+  listLibrarySkins: (uuid: string) => invoke<LibrarySkin[]>('list_library_skins', { uuid }),
+  librarySkinImage: (uuid: string, id: string) =>
+    invoke<ArrayBuffer>('library_skin_image', { uuid, id }),
+  saveLibrarySkin: (
+    uuid: string,
+    id: string | null,
+    name: string,
+    slim: boolean,
+    cape: string | null,
+    png: number[] | null,
+  ) => invoke<LibrarySkin>('save_library_skin', { uuid, id, name, slim, cape, png }),
+  deleteLibrarySkin: (uuid: string, id: string) =>
+    invoke<void>('delete_library_skin', { uuid, id }),
   systemMemory: () => invoke<SystemMemory>('system_memory'),
   accounts: () => invoke<AccountInfo[]>('accounts'),
   logout: (uuid: string) => invoke<void>('logout', { uuid }),

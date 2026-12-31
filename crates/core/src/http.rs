@@ -50,3 +50,48 @@ pub fn post_form(url: &str, fields: &[(&str, &str)]) -> Result<Reply> {
         .map_err(|e| Error::Download(e.to_string()))?;
     read(response)
 }
+
+pub fn get_bytes(url: &str, limit: u64) -> Result<(u16, Vec<u8>)> {
+    let mut response = agent()
+        .get(url)
+        .call()
+        .map_err(|e| Error::Download(e.to_string()))?;
+    let status = response.status().as_u16();
+    let bytes = response
+        .body_mut()
+        .with_config()
+        .limit(limit)
+        .read_to_vec()
+        .map_err(|e| Error::Download(e.to_string()))?;
+    Ok((status, bytes))
+}
+
+pub fn send_with_token(
+    method: &str,
+    url: &str,
+    token: &str,
+    content_type: Option<&str>,
+    body: Option<Vec<u8>>,
+) -> Result<Reply> {
+    let auth = format!("Bearer {token}");
+    let agent = agent();
+    let response = match (method, body) {
+        ("DELETE", _) => agent.delete(url).header("Authorization", &auth).call(),
+        (verb, Some(bytes)) => {
+            let builder = if verb == "PUT" {
+                agent.put(url)
+            } else {
+                agent.post(url)
+            };
+            let builder = builder.header("Authorization", &auth);
+            let builder = match content_type {
+                Some(kind) => builder.header("Content-Type", kind),
+                None => builder,
+            };
+            builder.send(bytes)
+        }
+        _ => return Err(Error::Other("지원하지 않는 요청입니다".to_string())),
+    }
+    .map_err(|e| Error::Download(e.to_string()))?;
+    read(response)
+}

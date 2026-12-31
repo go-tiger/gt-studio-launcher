@@ -18,6 +18,8 @@ use gt_core::play::{PlayEvent, PlayRequest, play};
 use gt_core::screenshots::{self, Screenshot};
 use gt_core::seen;
 use gt_core::settings::Settings;
+use gt_core::skin_library::{self, LibrarySkin};
+use gt_core::skins::{self, SkinProfile};
 use gt_core::synced;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -457,6 +459,129 @@ fn screenshot_image(
         .map_err(text)
 }
 
+static SKIN_TOKENS: std::sync::LazyLock<Mutex<std::collections::HashMap<String, (String, std::time::Instant)>>> =
+    std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+
+const SKIN_TOKEN_KEEP: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+fn skin_token(layout: &Layout, uuid: &str, fresh: bool) -> Result<String, Error> {
+    if !fresh
+        && let Some((token, at)) = SKIN_TOKENS.lock().unwrap().get(uuid)
+        && at.elapsed() < SKIN_TOKEN_KEEP
+    {
+        return Ok(token.clone());
+    }
+    let session = Accounts::new(layout, DEFAULT_APP_ID).session(uuid)?;
+    let token = session.access_token().to_string();
+    SKIN_TOKENS
+        .lock()
+        .unwrap()
+        .insert(uuid.to_string(), (token.clone(), std::time::Instant::now()));
+    Ok(token)
+}
+
+fn with_skin_token<T>(
+    layout: &Layout,
+    uuid: &str,
+    work: impl Fn(&str) -> Result<T, Error>,
+) -> Result<T, Error> {
+    match work(&skin_token(layout, uuid, false)?) {
+        Err(Error::LoginRequired) => work(&skin_token(layout, uuid, true)?),
+        other => other,
+    }
+}
+
+#[tauri::command]
+async fn skin_profile(state: State<'_, AppState>, uuid: String) -> Result<SkinProfile, String> {
+    let layout = state.layout.clone();
+    blocking(move || with_skin_token(&layout, &uuid, skins::fetch)).await
+}
+
+#[tauri::command]
+async fn list_library_skins(
+    state: State<'_, AppState>,
+    uuid: String,
+) -> Result<Vec<LibrarySkin>, String> {
+    let layout = state.layout.clone();
+    blocking(move || skin_library::list(&layout, &uuid)).await
+}
+
+#[tauri::command]
+async fn library_skin_image(
+    state: State<'_, AppState>,
+    uuid: String,
+    id: String,
+) -> Result<tauri::ipc::Response, String> {
+    let layout = state.layout.clone();
+    blocking(move || skin_library::read(&layout, &uuid, &id))
+        .await
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn save_library_skin(
+    state: State<'_, AppState>,
+    uuid: String,
+    id: Option<String>,
+    name: String,
+    slim: bool,
+    cape: Option<String>,
+    png: Option<Vec<u8>>,
+) -> Result<LibrarySkin, String> {
+    let layout = state.layout.clone();
+    blocking(move || {
+        skin_library::save(&layout, &uuid, id.as_deref(), &name, slim, cape, png.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn delete_library_skin(
+    state: State<'_, AppState>,
+    uuid: String,
+    id: String,
+) -> Result<(), String> {
+    let layout = state.layout.clone();
+    blocking(move || skin_library::remove(&layout, &uuid, &id)).await
+}
+
+#[tauri::command]
+async fn skin_texture(url: String) -> Result<tauri::ipc::Response, String> {
+    blocking(move || skins::texture(&url))
+        .await
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn upload_skin(
+    state: State<'_, AppState>,
+    uuid: String,
+    slim: bool,
+    png: Vec<u8>,
+) -> Result<SkinProfile, String> {
+    let layout = state.layout.clone();
+    blocking(move || with_skin_token(&layout, &uuid, |token| skins::upload(token, slim, &png))).await
+}
+
+#[tauri::command]
+async fn reset_skin(state: State<'_, AppState>, uuid: String) -> Result<SkinProfile, String> {
+    let layout = state.layout.clone();
+    blocking(move || with_skin_token(&layout, &uuid, skins::reset)).await
+}
+
+#[tauri::command]
+async fn set_cape(
+    state: State<'_, AppState>,
+    uuid: String,
+    cape_id: Option<String>,
+) -> Result<SkinProfile, String> {
+    let layout = state.layout.clone();
+    blocking(move || {
+        with_skin_token(&layout, &uuid, |token| skins::set_cape(token, cape_id.as_deref()))
+    })
+    .await
+}
+
 #[tauri::command]
 fn data_folder(state: State<'_, AppState>) -> String {
     state.layout.root().to_string_lossy().into_owned()
@@ -523,6 +648,15 @@ fn main() {
             open_screenshots_folder,
             clear_caches,
             data_folder,
+            skin_profile,
+            skin_texture,
+            list_library_skins,
+            library_skin_image,
+            save_library_skin,
+            delete_library_skin,
+            upload_skin,
+            reset_skin,
+            set_cape,
             list_screenshots,
             screenshot_image,
             open_data_folder,

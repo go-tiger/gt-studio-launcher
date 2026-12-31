@@ -6,9 +6,11 @@ import LogPanel from './components/LogPanel';
 import ServerSettings from './components/ServerSettings';
 import ScreenshotsView from './components/ScreenshotsView';
 import ServersView from './components/ServersView';
+import SkinsView from './components/SkinsView';
 import SettingsView from './components/SettingsView';
 import TopBar, { type View } from './components/TopBar';
 import UpdateBanner from './components/UpdateBanner';
+import { addWornSkinOnce } from './components/skinStore';
 import { useLauncher } from './useLauncher';
 import { useUpdater } from './useUpdater';
 
@@ -25,6 +27,14 @@ export function App() {
   useEffect(() => {
     getVersion().then(setAppVersion).catch(() => undefined);
   }, []);
+  useEffect(() => {
+    if (!uuid) return;
+    const timer = setTimeout(() => {
+      addWornSkinOnce(uuid).catch(() => undefined);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [uuid]);
+
   const notes = [servers?.from_cache ? '오프라인, 마지막으로 받은 목록' : '', servers?.warning ?? ''].filter(Boolean);
 
   const login = () => {
@@ -141,6 +151,10 @@ export function App() {
 
         {view === 'shots' && (
           <ScreenshotsView servers={launcher.list} selectedSlug={selected?.server.slug ?? null} onError={launcher.setError} />
+        )}
+
+        {view === 'skins' && (
+          <SkinsView uuid={uuid} onError={launcher.setError} onNotice={launcher.setNotice} />
         )}
 
         {view === 'account' && (

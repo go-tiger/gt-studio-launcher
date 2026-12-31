@@ -20,6 +20,8 @@ pub mod screenshots;
 pub mod secrets;
 pub mod seen;
 pub mod settings;
+pub mod skin_library;
+pub mod skins;
 pub mod sync;
 pub mod synced;
 
