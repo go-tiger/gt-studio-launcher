@@ -42,3 +42,11 @@ pub fn post_json(url: &str, body: &serde_json::Value) -> Result<Reply> {
         .map_err(|e| Error::Download(e.to_string()))?;
     read(response)
 }
+
+pub fn post_form(url: &str, fields: &[(&str, &str)]) -> Result<Reply> {
+    let response = agent()
+        .post(url)
+        .send_form(fields.iter().copied())
+        .map_err(|e| Error::Download(e.to_string()))?;
+    read(response)
+}

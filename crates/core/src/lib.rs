@@ -8,8 +8,10 @@ pub mod http;
 pub mod layout;
 pub mod manifest;
 pub mod members;
+pub mod msa;
 pub mod paths;
 pub mod play;
+pub mod secrets;
 pub mod settings;
 pub mod sync;
 

@@ -84,7 +84,7 @@ fn request_token(api_base: &str, session: &Session) -> Result<String> {
     let join = post_json(
         MOJANG_JOIN_URL,
         &json!({
-            "accessToken": session.account.access_token(),
+            "accessToken": session.access_token(),
             "selectedProfile": info.uuid,
             "serverId": challenge.server_id,
         }),
