@@ -172,12 +172,52 @@ fn configure(
     base.set_mc_dir(game_dir);
     base.set_jvm_policy(policy);
     installer.set_resolution(1280, 720);
-    installer.set_auth_msa(&session.account);
+    let uuid = session
+        .info()
+        .uuid
+        .parse()
+        .map_err(|_| Error::Auth("계정 UUID 형식이 올바르지 않습니다".to_string()))?;
+    installer.set_auth_offline(uuid, session.info().username);
     if options.auto_join
         && let Some((host, port)) = manifest.server.address.as_deref().and_then(parse_address)
     {
         installer.set_quick_play(moj::QuickPlay::Multiplayer { host, port });
     }
+    Ok(())
+}
+
+fn set_value(args: &mut [String], flag: &str, value: &str, required: bool) -> Result<()> {
+    let positions: Vec<usize> = args
+        .iter()
+        .enumerate()
+        .filter(|(_, arg)| arg.as_str() == flag)
+        .map(|(index, _)| index)
+        .collect();
+    match positions.as_slice() {
+        [] if required => Err(Error::Auth(format!("게임 인자에 {flag} 가 없습니다"))),
+        [] => Ok(()),
+        [index] => match args.get_mut(index + 1) {
+            Some(slot) => {
+                *slot = value.to_string();
+                Ok(())
+            }
+            None => Err(Error::Auth(format!(
+                "게임 인자 {flag} 의 값 자리가 없습니다"
+            ))),
+        },
+        _ => Err(Error::Auth(format!(
+            "게임 인자에 {flag} 가 여러 번 있습니다"
+        ))),
+    }
+}
+
+pub fn inject_auth(args: &mut [String], session: &Session) -> Result<()> {
+    if session.access_token().is_empty() {
+        return Err(Error::LoginRequired);
+    }
+    set_value(args, "--accessToken", session.access_token(), true)?;
+    set_value(args, "--xuid", session.xuid(), false)?;
+    set_value(args, "--userType", "msa", false)?;
     Ok(())
 }
 
@@ -229,6 +269,7 @@ pub fn prepare(
                 .map_err(|e| Error::Other(chain(&e)))?
         }
     };
+    inject_auth(&mut game.game_args, session)?;
     for (index, arg) in memory_args(manifest).into_iter().enumerate() {
         game.jvm_args.insert(index, arg);
     }
@@ -272,6 +313,75 @@ fn chain(error: &dyn std::error::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn session(token: &str) -> Session {
+        Session::new(
+            crate::auth::AccountInfo {
+                uuid: "069a79f444e94726a5befca90e38aaf5".to_string(),
+                username: "Notch".to_string(),
+            },
+            "2533",
+            token,
+        )
+    }
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn injects_token_and_xuid_into_their_value_slots() {
+        let mut list = args(&[
+            "--username",
+            "Notch",
+            "--accessToken",
+            "",
+            "--clientId",
+            "",
+            "--xuid",
+            "",
+            "--width",
+            "1",
+        ]);
+        inject_auth(&mut list, &session("TOKEN")).unwrap();
+        assert_eq!(list[3], "TOKEN");
+        assert_eq!(list[5], "");
+        assert_eq!(list[7], "2533");
+        assert_eq!(list[1], "Notch");
+    }
+
+    #[test]
+    fn changes_user_type_only_when_present() {
+        let mut with = args(&["--accessToken", "", "--userType", ""]);
+        inject_auth(&mut with, &session("T")).unwrap();
+        assert_eq!(with[3], "msa");
+        let mut without = args(&["--accessToken", ""]);
+        inject_auth(&mut without, &session("T")).unwrap();
+        assert_eq!(without.len(), 2);
+    }
+
+    #[test]
+    fn fails_without_a_usable_access_token_slot() {
+        assert!(inject_auth(&mut args(&["--username", "x"]), &session("T")).is_err());
+        assert!(inject_auth(&mut args(&["--accessToken"]), &session("T")).is_err());
+        assert!(
+            inject_auth(
+                &mut args(&["--accessToken", "", "--accessToken", ""]),
+                &session("T")
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn empty_token_is_never_launched() {
+        let mut list = args(&["--accessToken", ""]);
+        assert!(matches!(
+            inject_auth(&mut list, &session("")),
+            Err(Error::LoginRequired)
+        ));
+        assert_eq!(list[1], "");
+    }
 
     #[test]
     fn parses_addresses() {
