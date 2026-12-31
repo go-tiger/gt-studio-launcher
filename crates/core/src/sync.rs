@@ -6,7 +6,8 @@ use portablemc::download::{Batch, Handler};
 use serde::Serialize;
 
 use crate::error::{Error, IoContext, Result};
-use crate::hash::{Sha1Bytes, file_sha1, parse_sha1, to_hex};
+use crate::hash::{Sha1Bytes, parse_sha1, to_hex};
+use crate::hash_cache::HashCache;
 use crate::layout::Layout;
 use crate::manifest::{Manifest, ManifestFile, Overwrite, Requirement};
 
@@ -81,9 +82,10 @@ fn sha_of(file: &ManifestFile) -> Result<Sha1Bytes> {
     parse_sha1(&file.sha1).ok_or_else(|| Error::Manifest(format!("sha1 형식 오류: {}", file.path)))
 }
 
-fn matches(path: &Path, size: u64, sha: &Sha1Bytes) -> bool {
+fn matches(cache: &mut HashCache, path: &Path, size: u64, sha: &Sha1Bytes) -> bool {
     match fs::metadata(path) {
-        Ok(meta) if meta.is_file() && meta.len() == size => file_sha1(path)
+        Ok(meta) if meta.is_file() && meta.len() == size => cache
+            .sha1(path)
             .map(|actual| &actual == sha)
             .unwrap_or(false),
         _ => false,
@@ -106,6 +108,7 @@ pub fn sync(
     manifest.validate()?;
     let game_dir = layout.game_dir(&manifest.server.slug)?;
     fs::create_dir_all(&game_dir).at(&game_dir)?;
+    let mut cache = HashCache::load(layout);
 
     let mut report = SyncReport::default();
     let enabled: Vec<&ManifestFile> = manifest
@@ -132,7 +135,7 @@ pub fn sync(
         });
         let store_file = layout.store_file(&file.store_path)?;
         let sha = sha_of(file)?;
-        if !matches(&store_file, file.size, &sha) {
+        if !matches(&mut cache, &store_file, file.size, &sha) {
             if store_file.exists() {
                 report.repaired_store += 1;
             }
@@ -144,7 +147,7 @@ pub fn sync(
         total: unique.len(),
     });
 
-    download_missing(layout, &missing, &mut report, &mut report_event)?;
+    download_missing(layout, &missing, &mut cache, &mut report, &mut report_event)?;
 
     for (index, file) in enabled.iter().enumerate() {
         report_event(SyncEvent::Placing {
@@ -154,7 +157,7 @@ pub fn sync(
         let store_file = layout.store_file(&file.store_path)?;
         let target = game_dir.join(&file.path);
         let sha = sha_of(file)?;
-        match place(&store_file, &target, file, &sha)? {
+        match place(&mut cache, &store_file, &target, file, &sha)? {
             Placed::Linked => report.linked += 1,
             Placed::Copied => report.copied += 1,
             Placed::Kept => report.kept += 1,
@@ -179,6 +182,7 @@ pub fn sync(
 fn download_missing(
     layout: &Layout,
     missing: &[&ManifestFile],
+    cache: &mut HashCache,
     report: &mut SyncReport,
     report_event: &mut impl FnMut(SyncEvent),
 ) -> Result<()> {
@@ -223,6 +227,15 @@ fn download_missing(
         }
         let _ = fs::remove_file(&store_file);
         fs::rename(&tmp, &store_file).at(&store_file)?;
+        if let Some(sha) = missing
+            .iter()
+            .find(|f| {
+                layout.store_file(&f.store_path).ok().as_deref() == Some(store_file.as_path())
+            })
+            .and_then(|f| sha_of(f).ok())
+        {
+            cache.remember(&store_file, &sha);
+        }
         report.downloaded += 1;
         report.downloaded_bytes += size;
     }
@@ -235,7 +248,13 @@ enum Placed {
     Kept,
 }
 
-fn place(store: &Path, target: &Path, file: &ManifestFile, sha: &Sha1Bytes) -> Result<Placed> {
+fn place(
+    cache: &mut HashCache,
+    store: &Path,
+    target: &Path,
+    file: &ManifestFile,
+    sha: &Sha1Bytes,
+) -> Result<Placed> {
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).at(parent)?;
     }
@@ -245,10 +264,11 @@ fn place(store: &Path, target: &Path, file: &ManifestFile, sha: &Sha1Bytes) -> R
                 return Ok(Placed::Kept);
             }
             copy_atomic(store, target)?;
+            cache.remember(target, sha);
             Ok(Placed::Copied)
         }
         Overwrite::Always => {
-            if matches(target, file.size, sha) {
+            if matches(cache, target, file.size, sha) {
                 return Ok(Placed::Kept);
             }
             if let Ok(meta) = target.symlink_metadata() {
@@ -261,9 +281,11 @@ fn place(store: &Path, target: &Path, file: &ManifestFile, sha: &Sha1Bytes) -> R
                 fs::remove_file(target).at(target)?;
             }
             if is_linkable(&file.path) && fs::hard_link(store, target).is_ok() {
+                cache.remember(target, sha);
                 return Ok(Placed::Linked);
             }
             copy_atomic(store, target)?;
+            cache.remember(target, sha);
             Ok(Placed::Copied)
         }
     }

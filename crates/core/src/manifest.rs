@@ -7,6 +7,7 @@ use crate::hash::parse_sha1;
 use crate::paths::{is_safe_rel_path, is_safe_slug};
 
 pub const SUPPORTED_FORMAT: u32 = 1;
+pub const MAX_FILE_BYTES: u64 = u32::MAX as u64;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -137,6 +138,12 @@ impl Manifest {
             if parse_sha1(&file.sha1).is_none() {
                 return Err(Error::Manifest(format!("sha1 형식 오류: {}", file.path)));
             }
+            if file.size > MAX_FILE_BYTES {
+                return Err(Error::Manifest(format!(
+                    "파일이 너무 큽니다(4GB 초과): {}",
+                    file.path
+                )));
+            }
             if !(file.url.starts_with("https://") || file.url.starts_with("http://")) {
                 return Err(Error::Manifest(format!("주소 형식 오류: {}", file.path)));
             }
@@ -194,6 +201,14 @@ mod tests {
         let m = Manifest::parse(&with_status).unwrap();
         assert_eq!(m.status, ServerStatus::Closed);
         assert_eq!(m.status_message.as_deref(), Some("시즌 종료"));
+    }
+
+    #[test]
+    fn rejects_files_over_four_gigabytes_with_a_clear_message() {
+        let json =
+            sample("mods/a.jar", "mods/a/a.jar", SHA).replace("\"size\":3", "\"size\":4294967296");
+        let message = Manifest::parse(&json).unwrap_err().to_string();
+        assert!(message.contains("4GB"), "{message}");
     }
 
     #[test]

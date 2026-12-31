@@ -214,6 +214,29 @@ fn two_servers_share_one_store_copy() {
     fs::remove_dir_all(&root).unwrap();
 }
 
+fn bump_mtime(path: &std::path::Path) {
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(10))
+        .unwrap();
+}
+
+#[test]
+fn corrupted_store_file_of_another_size_is_repaired_without_touching_mtime() {
+    let a = item("mods/a.jar", "mods/a/a.jar", "mod-a-content");
+    let server = serve(&[&a]);
+    let root = temp_root("repair-size");
+    let layout = Layout::new(&root);
+    let m = manifest(&server, "srv-a", 1, &[a]);
+
+    run(&layout, &m, &SyncOptions::default());
+    let store = layout.store_file("mods/a/a.jar").unwrap();
+    fs::write(&store, b"short").unwrap();
+    let report = run(&layout, &m, &SyncOptions::default());
+    assert_eq!(report.repaired_store, 1);
+    assert_eq!(fs::read(&store).unwrap(), b"mod-a-content");
+    fs::remove_dir_all(&root).unwrap();
+}
+
 #[test]
 fn corrupted_store_file_is_repaired() {
     let a = item("mods/a.jar", "mods/a/a.jar", "mod-a-content");
@@ -225,6 +248,7 @@ fn corrupted_store_file_is_repaired() {
     run(&layout, &m, &SyncOptions::default());
     let store = layout.store_file("mods/a/a.jar").unwrap();
     fs::write(&store, b"XXXXXXXXXXXXX").unwrap();
+    bump_mtime(&store);
     let report = run(&layout, &m, &SyncOptions::default());
     assert_eq!(report.repaired_store, 1);
     assert_eq!(report.downloaded, 1);

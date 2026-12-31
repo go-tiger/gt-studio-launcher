@@ -5,6 +5,7 @@ pub mod diagnostics;
 pub mod error;
 pub mod game;
 pub mod hash;
+pub mod hash_cache;
 pub mod http;
 pub mod layout;
 pub mod manifest;
