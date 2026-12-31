@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { api, type AccountInfo, type ServerListItem, type Settings } from '../api';
+import { api, type AccountInfo, type ServerListItem, type Settings, type SystemMemory } from '../api';
 import { openLink, SUPPORT_URL, WEBSITE_URL } from '../lib';
+import MemoryChips, { gbText } from './MemoryChips';
 import DiagnosticsPanel from './DiagnosticsPanel';
 import type { UpdateState } from '../useUpdater';
 
@@ -13,6 +14,8 @@ type Props = {
   updateBlocked: boolean;
   accounts: AccountInfo[];
   onLogoutAll: () => void;
+  onSettings: (settings: Settings) => void;
+  onError: (message: string) => void;
   onSave: (base: string) => void;
   onReset: () => void;
   onCheckUpdate: () => void;
@@ -65,10 +68,12 @@ export default function SettingsView(props: Props) {
   const onSave = props.onSave;
   const current = settings?.api_base ?? '';
   const [dataPath, setDataPath] = useState('');
+  const [system, setSystem] = useState<SystemMemory | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
 
   useEffect(() => {
     api.dataFolder().then(setDataPath).catch(() => undefined);
+    api.systemMemory().then(setSystem).catch(() => undefined);
   }, []);
 
   return (
@@ -119,6 +124,22 @@ export default function SettingsView(props: Props) {
               폴더 열기
             </button>
           </div>
+        </section>
+
+        <section className="cfg-card cfg-wide">
+          <h2>게임 메모리</h2>
+          <p className="note">
+            서버 설정에서 따로 고르지 않은 서버에 적용돼요.
+            {system?.total_mb ? ` 이 PC의 메모리는 ${gbText(system.total_mb)}예요.` : ''}
+          </p>
+          <MemoryChips
+            chosen={settings?.default_memory ?? null}
+            defaultLabel="서버 권장"
+            system={system}
+            onChange={(value) =>
+              void api.setDefaultMemory(value).then(props.onSettings).catch((e) => props.onError(String(e)))
+            }
+          />
         </section>
 
         <section className="cfg-card cfg-wide">

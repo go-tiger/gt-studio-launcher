@@ -166,6 +166,8 @@ export function App() {
             updateBlocked={play.phase !== 'idle'}
             accounts={accounts}
             onLogoutAll={() => accounts.forEach((item) => void launcher.logout(item.uuid))}
+            onSettings={launcher.setSettings}
+            onError={launcher.setError}
             onSave={(base) => void launcher.saveApiBase(base)}
             onReset={() => void launcher.resetApiBase()}
             onCheckUpdate={() => void updater.checkNow(false)}

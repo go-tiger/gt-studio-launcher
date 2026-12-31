@@ -18,6 +18,8 @@ pub struct Settings {
     pub optional: HashMap<String, HashMap<String, bool>>,
     #[serde(default)]
     pub memory: HashMap<String, u32>,
+    #[serde(default)]
+    pub default_memory: Option<u32>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -28,6 +30,8 @@ struct StoredSettings {
     optional: HashMap<String, HashMap<String, bool>>,
     #[serde(default)]
     memory: HashMap<String, u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    default_memory: Option<u32>,
 }
 
 impl Default for Settings {
@@ -36,6 +40,7 @@ impl Default for Settings {
             api_base: DEFAULT_API_BASE.to_string(),
             optional: HashMap::new(),
             memory: HashMap::new(),
+            default_memory: None,
         }
     }
 }
@@ -67,6 +72,7 @@ impl Settings {
                 .unwrap_or_else(|| DEFAULT_API_BASE.to_string()),
             optional: stored.optional,
             memory: stored.memory,
+            default_memory: stored.default_memory,
         }
     }
 
@@ -78,6 +84,7 @@ impl Settings {
             api_base: (self.api_base != DEFAULT_API_BASE).then(|| self.api_base.clone()),
             optional: self.optional.clone(),
             memory: self.memory.clone(),
+            default_memory: self.default_memory,
         };
         let json =
             serde_json::to_string_pretty(&stored).map_err(|e| Error::Other(e.to_string()))?;
@@ -103,6 +110,14 @@ impl Settings {
         self.memory.get(slug).copied()
     }
 
+    pub fn effective_memory_for(&self, slug: &str) -> Option<u32> {
+        self.memory_for(slug).or(self.default_memory)
+    }
+
+    pub fn set_default_memory(&mut self, max_mb: Option<u32>) {
+        self.default_memory = max_mb.filter(|value| *value > 0);
+    }
+
     pub fn set_memory(&mut self, slug: &str, max_mb: Option<u32>) {
         match max_mb {
             Some(value) => {
@@ -125,6 +140,19 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn server_memory_wins_over_common_memory() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.effective_memory_for("a"), None);
+        settings.set_default_memory(Some(3072));
+        assert_eq!(settings.effective_memory_for("a"), Some(3072));
+        settings.set_memory("a", Some(6144));
+        assert_eq!(settings.effective_memory_for("a"), Some(6144));
+        assert_eq!(settings.effective_memory_for("b"), Some(3072));
+        settings.set_default_memory(None);
+        assert_eq!(settings.effective_memory_for("b"), None);
+    }
 
     #[test]
     fn memory_choice_is_stored_per_server_and_can_be_cleared() {

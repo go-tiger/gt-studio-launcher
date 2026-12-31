@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type Manifest, type ServerListItem, type Settings, type SystemMemory } from '../api';
 import { initialOf, versionText, webUrl } from '../lib';
+import MemoryChips, { gbText } from './MemoryChips';
 import DiagnosticsPanel from './DiagnosticsPanel';
 
 type Props = {
@@ -22,13 +23,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'memory', label: '메모리' },
   { id: 'fix', label: '문제 해결' },
 ];
-
-const MEMORY_CHOICES_MB = [2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768];
-
-function gbText(mb: number): string {
-  const gb = mb / 1024;
-  return `${Number.isInteger(gb) ? gb : gb.toFixed(1)}GB`;
-}
 
 type State = { status: 'loading' } | { status: 'ready'; manifest: Manifest } | { status: 'error' };
 
@@ -110,9 +104,12 @@ export default function ServerSettings({ item, uuid, settings, busy, canReset, o
   const chosen = settings?.memory?.[slug] ?? null;
   const recommended = state.status === 'ready' ? state.manifest.memory.maxMb : null;
   const limit = system?.max_allowed_mb ?? null;
-  const options = MEMORY_CHOICES_MB.filter((mb) => limit === null || mb <= limit);
-  if (chosen !== null && !options.includes(chosen)) options.push(chosen);
-  options.sort((a, b) => a - b);
+  const common = settings?.default_memory ?? null;
+  const followLabel = common
+    ? `공통 설정 따르기 (${gbText(common)})`
+    : recommended
+      ? `공통 설정 따르기 (서버 권장 ${gbText(recommended)})`
+      : '공통 설정 따르기 (서버 권장)';
 
   const files = state.status === 'ready' ? state.manifest.files : [];
   const optional = files.filter((file) => file.requirement !== 'required');
@@ -201,21 +198,12 @@ export default function ServerSettings({ item, uuid, settings, busy, canReset, o
           {tab === 'memory' && (
             <>
               <div className="sd-label">게임 메모리</div>
-              <div className="sd-chips" role="group" aria-label="게임 메모리">
-                <button type="button" className={chosen === null ? 'on' : ''} onClick={() => void changeMemory(null)}>
-                  {recommended ? `서버 권장 (${gbText(recommended)})` : '서버 권장'}
-                </button>
-                {options.map((mb) => (
-                  <button key={mb} type="button" className={chosen === mb ? 'on' : ''} onClick={() => void changeMemory(mb)}>
-                    {gbText(mb)}
-                  </button>
-                ))}
-              </div>
+              <MemoryChips chosen={chosen} defaultLabel={followLabel} system={system} onChange={(v) => void changeMemory(v)} />
               <p className="note">
                 {system?.total_mb
                   ? `이 PC의 메모리는 ${gbText(system.total_mb)}이고, 게임에는 최대 ${gbText(limit ?? system.total_mb)}까지 줄 수 있어요. `
                   : ''}
-                너무 크게 잡으면 오히려 느려질 수 있어 서버 권장값을 추천해요.
+                너무 크게 잡으면 오히려 느려질 수 있어요. 공통 값은 런처 설정에서 바꿔요.
               </p>
             </>
           )}

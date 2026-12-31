@@ -121,6 +121,17 @@ fn set_memory(
     Ok(settings.clone())
 }
 
+#[tauri::command]
+fn set_default_memory(
+    state: State<'_, AppState>,
+    max_mb: Option<u32>,
+) -> Result<Settings, String> {
+    let mut settings = state.settings.lock().unwrap();
+    settings.set_default_memory(max_mb);
+    settings.save(&state.layout).map_err(text)?;
+    Ok(settings.clone())
+}
+
 #[derive(Serialize)]
 struct SystemMemory {
     total_mb: Option<u32>,
@@ -444,6 +455,7 @@ fn main() {
             reset_api_base,
             set_optional,
             set_memory,
+            set_default_memory,
             system_memory,
             list_servers,
             get_manifest,
