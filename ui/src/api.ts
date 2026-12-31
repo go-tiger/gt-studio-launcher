@@ -4,7 +4,10 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 export type Settings = {
   api_base: string;
   optional: Record<string, Record<string, boolean>>;
+  memory: Record<string, number>;
 };
+
+export type SystemMemory = { total_mb: number | null; max_allowed_mb: number | null };
 
 export type ManifestServer = {
   slug: string;
@@ -117,6 +120,9 @@ export const api = {
     invoke<Fetched<ServerListItem[]>>('list_servers', { uuid }),
   getManifest: (slug: string, uuid: string | null) =>
     invoke<Fetched<Manifest>>('get_manifest', { slug, uuid }),
+  setMemory: (slug: string, maxMb: number | null) =>
+    invoke<Settings>('set_memory', { slug, maxMb }),
+  systemMemory: () => invoke<SystemMemory>('system_memory'),
   accounts: () => invoke<AccountInfo[]>('accounts'),
   logout: (uuid: string) => invoke<void>('logout', { uuid }),
   beginLogin: () => invoke<LoginPrompt>('begin_login'),

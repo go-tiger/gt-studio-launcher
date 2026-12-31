@@ -10,6 +10,7 @@ use crate::auth::Session;
 use crate::error::{Error, IoContext, Result};
 use crate::layout::Layout;
 use crate::manifest::{LoaderKind, Manifest};
+use crate::memory;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -36,6 +37,7 @@ pub enum JvmChoice {
 #[derive(Debug, Clone, Default)]
 pub struct LaunchOptions {
     pub auto_join: bool,
+    pub memory_max_mb: Option<u32>,
     pub jvm: JvmChoice,
 }
 
@@ -221,17 +223,6 @@ pub fn inject_auth(args: &mut [String], session: &Session) -> Result<()> {
     Ok(())
 }
 
-fn memory_args(manifest: &Manifest) -> Vec<String> {
-    let mut args = Vec::new();
-    if let Some(min) = manifest.memory.min_mb {
-        args.push(format!("-Xms{min}M"));
-    }
-    if let Some(max) = manifest.memory.max_mb {
-        args.push(format!("-Xmx{max}M"));
-    }
-    args
-}
-
 pub fn prepare(
     layout: &Layout,
     manifest: &Manifest,
@@ -270,7 +261,15 @@ pub fn prepare(
         }
     };
     inject_auth(&mut game.game_args, session)?;
-    for (index, arg) in memory_args(manifest).into_iter().enumerate() {
+    let plan = memory::plan(
+        &manifest.memory,
+        options.memory_max_mb,
+        memory::system_memory_mb(),
+    );
+    if let Some(notice) = &plan.notice {
+        events.step(notice);
+    }
+    for (index, arg) in memory::jvm_args(&plan).into_iter().enumerate() {
         game.jvm_args.insert(index, arg);
     }
     Ok(game)
