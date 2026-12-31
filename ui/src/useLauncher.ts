@@ -8,6 +8,7 @@ import {
   type Settings,
   type UiEvent,
 } from './api';
+import { forgetSkins } from './components/skinStore';
 import { needsUpdate, percentOf } from './lib';
 
 export type PlayState =
@@ -226,6 +227,7 @@ export function useLauncher() {
     async (target: string) => {
       try {
         await api.logout(target);
+        forgetSkins(target);
       } catch (e) {
         setError(String(e));
       }

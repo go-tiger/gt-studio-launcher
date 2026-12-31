@@ -271,6 +271,7 @@ fn accounts(state: State<'_, AppState>) -> Result<Vec<AccountInfo>, String> {
 
 #[tauri::command]
 fn logout(state: State<'_, AppState>, uuid: String) -> Result<(), String> {
+    SKIN_TOKENS.lock().unwrap().remove(&gt_core::auth::normalize_uuid(&uuid));
     Accounts::new(&state.layout, DEFAULT_APP_ID)
         .remove(&uuid)
         .map_err(text)
@@ -465,8 +466,9 @@ static SKIN_TOKENS: std::sync::LazyLock<Mutex<std::collections::HashMap<String, 
 const SKIN_TOKEN_KEEP: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
 fn skin_token(layout: &Layout, uuid: &str, fresh: bool) -> Result<String, Error> {
+    let key = gt_core::auth::normalize_uuid(uuid);
     if !fresh
-        && let Some((token, at)) = SKIN_TOKENS.lock().unwrap().get(uuid)
+        && let Some((token, at)) = SKIN_TOKENS.lock().unwrap().get(&key)
         && at.elapsed() < SKIN_TOKEN_KEEP
     {
         return Ok(token.clone());
@@ -476,7 +478,7 @@ fn skin_token(layout: &Layout, uuid: &str, fresh: bool) -> Result<String, Error>
     SKIN_TOKENS
         .lock()
         .unwrap()
-        .insert(uuid.to_string(), (token.clone(), std::time::Instant::now()));
+        .insert(key, (token.clone(), std::time::Instant::now()));
     Ok(token)
 }
 

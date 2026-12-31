@@ -49,6 +49,14 @@ export async function loadLibraryImage(uuid: string, id: string): Promise<Loaded
 
 const checked = new Set<string>();
 
+export function forgetSkins(uuid: string) {
+  checked.delete(uuid);
+  cache.delete(uuid);
+  for (const key of [...libraryImages.keys()]) {
+    if (key.startsWith(`${uuid}/`)) libraryImages.delete(key);
+  }
+}
+
 export async function addWornSkinOnce(uuid: string): Promise<boolean> {
   if (checked.has(uuid)) return false;
   checked.add(uuid);
