@@ -107,6 +107,13 @@ impl HashCache {
         self.dirty = true;
     }
 
+    pub fn clear(&mut self) {
+        if !self.files.is_empty() {
+            self.files.clear();
+            self.dirty = true;
+        }
+    }
+
     pub fn forget(&mut self, path: &Path) {
         if self.files.remove(&key(path)).is_some() {
             self.dirty = true;

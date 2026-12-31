@@ -8,7 +8,7 @@ import {
   type Settings,
   type UiEvent,
 } from './api';
-import { percentOf } from './lib';
+import { needsUpdate, percentOf } from './lib';
 
 export type PlayState =
   | { phase: 'idle' }
@@ -38,6 +38,7 @@ export function useLauncher() {
   const [play, setPlay] = useState<PlayState>({ phase: 'idle' });
   const [logs, setLogs] = useState<string[]>([]);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const request = useRef(0);
   const playing = useRef('');
 
@@ -57,19 +58,21 @@ export function useLauncher() {
     }
   }, []);
 
-  const loadServers = useCallback(async (forUuid: string) => {
+  const loadServers = useCallback(async (forUuid: string): Promise<ServerList | null> => {
     const id = ++request.current;
     setLoadingServers(true);
     try {
       const fetched = await api.listServers(forUuid || null);
-      if (id !== request.current) return;
+      if (id !== request.current) return null;
       setServers(fetched);
       if (fetched.new_slugs.length > 0) setNewSlugs(fetched.new_slugs);
       setError('');
+      return fetched;
     } catch (e) {
-      if (id !== request.current) return;
+      if (id !== request.current) return null;
       setServers(null);
       setError(String(e));
+      return null;
     } finally {
       if (id === request.current) setLoadingServers(false);
     }
@@ -85,6 +88,12 @@ export function useLauncher() {
     if (!accountsReady) return;
     void loadServers(uuid);
   }, [accountsReady, uuid, loadServers]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   const lastPhase = useRef<PlayState['phase']>('idle');
   useEffect(() => {
@@ -114,6 +123,7 @@ export function useLauncher() {
         if (ev.kind === 'phase') {
           next(ev.name, null);
           log(ev.name);
+          if (ev.name.startsWith('파일 검사를 마쳤습니다')) setNotice(ev.name);
         } else if (ev.kind === 'sync') {
           const sync = ev.event;
           if (sync.kind === 'download') {
@@ -157,13 +167,17 @@ export function useLauncher() {
   }, []);
 
   const startPlay = useCallback(
-    async (target: string, updateOnly = false) => {
+    async (target: string, mode: 'play' | 'update' | 'verify' = 'play') => {
       setError('');
       setLogs([]);
       playing.current = target;
       setPlay({ phase: 'preparing', slug: target, label: '준비 중', percent: null });
       try {
-        await (updateOnly ? api.updateServer(target, uuid) : api.play(target, uuid));
+        await (mode === 'update'
+          ? api.updateServer(target, uuid)
+          : mode === 'verify'
+            ? api.verifyServer(target, uuid)
+            : api.play(target, uuid));
       } catch (e) {
         playing.current = '';
         setPlay({ phase: 'idle' });
@@ -171,6 +185,21 @@ export function useLauncher() {
       }
     },
     [uuid],
+  );
+
+  const checkUpdate = useCallback(
+    async (target: string) => {
+      setNotice('');
+      const fetched = await loadServers(uuid);
+      if (!fetched) return;
+      if (fetched.from_cache || fetched.warning) {
+        setNotice('서버에 연결하지 못했어요. 마지막으로 받은 정보를 보여 줘요');
+        return;
+      }
+      const item = fetched.value.find((entry) => entry.server.slug === target);
+      setNotice(item && needsUpdate(item, fetched.synced) ? '새 업데이트가 있어요' : '최신 상태예요');
+    },
+    [loadServers, uuid],
   );
 
   const startLogin = useCallback(async () => {
@@ -239,7 +268,11 @@ export function useLauncher() {
     setError,
     selectSlug,
     startPlay,
-    startUpdate: (target: string) => startPlay(target, true),
+    startUpdate: (target: string) => startPlay(target, 'update'),
+    startVerify: (target: string) => startPlay(target, 'verify'),
+    checkUpdate,
+    notice,
+    dismissNotice: () => setNotice(''),
     stop: () => void api.stop(),
     startLogin,
     logout,

@@ -33,6 +33,7 @@ pub struct PlayRequest {
     pub optional: HashMap<String, bool>,
     pub auto_join: bool,
     pub launch: bool,
+    pub recheck: bool,
 }
 
 fn check(cancel: &AtomicBool) -> Result<()> {
@@ -88,10 +89,23 @@ pub fn play(
     phase(&mut on_event, "모드와 파일을 맞추는 중");
     let options = SyncOptions {
         optional: request.optional.clone(),
+        recheck: request.recheck,
     };
-    sync(layout, &manifest, &options, |event| {
+    let report = sync(layout, &manifest, &options, |event| {
         on_event(PlayEvent::Sync { event });
     })?;
+    if request.recheck {
+        let fixed = report.linked + report.copied + report.removed.len();
+        let text = if fixed == 0 && report.downloaded == 0 && report.repaired_store == 0 {
+            "파일 검사를 마쳤습니다. 문제가 있는 파일은 없습니다".to_string()
+        } else {
+            format!(
+                "파일 검사를 마쳤습니다. 문제가 있던 파일 {}개를 바로잡았습니다",
+                fixed.max(report.downloaded)
+            )
+        };
+        phase(&mut on_event, &text);
+    }
     let _ = synced::record(layout, &settings.api_base, &request.slug, manifest.revision);
     check(cancel)?;
 

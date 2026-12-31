@@ -58,6 +58,14 @@ export function App() {
             </button>
           </div>
         )}
+        {launcher.notice && !error && (
+          <div className="toast info" role="status">
+            <span>{launcher.notice}</span>
+            <button type="button" onClick={launcher.dismissNotice} aria-label="알림 닫기">
+              ✕
+            </button>
+          </div>
+        )}
         {error && (
           <div className="toast" role="alert">
             <span>{error}</span>
@@ -82,6 +90,8 @@ export function App() {
               synced={launcher.synced}
               onPlay={(slug) => void launcher.startPlay(slug)}
               onUpdate={(slug) => void launcher.startUpdate(slug)}
+              onCheckUpdate={(slug) => void launcher.checkUpdate(slug)}
+              onVerify={(slug) => void launcher.startVerify(slug)}
               onStop={launcher.stop}
               onLogin={login}
               onRefresh={() => void launcher.refresh()}

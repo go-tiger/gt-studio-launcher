@@ -16,6 +16,8 @@ type Props = {
   synced: Record<string, number>;
   onPlay: (slug: string) => void;
   onUpdate: (slug: string) => void;
+  onCheckUpdate: (slug: string) => void;
+  onVerify: (slug: string) => void;
   onError: (message: string) => void;
   onStop: () => void;
   onLogin: () => void;
@@ -193,6 +195,25 @@ export default function Home(props: Props) {
               <div className="pop" role="menu">
                 <button type="button" role="menuitem" className="pop-item" onClick={pick(props.onMods)}>
                   서버 설정
+                </button>
+                <div className="pop-sep" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pop-item"
+                  disabled={busy}
+                  onClick={pick(() => props.onCheckUpdate(server.slug))}
+                >
+                  업데이트 확인
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pop-item"
+                  disabled={busy || !hasAccount || selected.status === 'closed'}
+                  onClick={pick(() => props.onVerify(server.slug))}
+                >
+                  파일 검사
                 </button>
                 <div className="pop-sep" />
                 <button type="button" role="menuitem" className="pop-item" onClick={pick(props.onToggleLog)}>

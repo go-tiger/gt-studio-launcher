@@ -163,6 +163,61 @@ fn second_sync_downloads_nothing() {
 }
 
 #[test]
+fn recheck_finds_a_corrupted_file_that_the_hash_cache_trusts() {
+    let a = item("mods/a.jar", "mods/a/a.jar", "mod-a-content");
+    let server = serve(&[&a]);
+    let root = temp_root("recheck");
+    let layout = Layout::new(&root);
+    let m = manifest(&server, "srv-a", 1, &[a]);
+
+    run(&layout, &m, &SyncOptions::default());
+    let game_file = layout.game_dir("srv-a").unwrap().join("mods/a.jar");
+    let modified = fs::metadata(&game_file).unwrap().modified().unwrap();
+    fs::write(&game_file, "XXX-a-content").unwrap();
+    let file = fs::OpenOptions::new().write(true).open(&game_file).unwrap();
+    file.set_modified(modified).unwrap();
+    drop(file);
+
+    let trusting = run(&layout, &m, &SyncOptions::default());
+    assert_eq!(trusting.downloaded, 0);
+    assert_eq!(fs::read_to_string(&game_file).unwrap(), "XXX-a-content");
+
+    let options = SyncOptions {
+        recheck: true,
+        ..SyncOptions::default()
+    };
+    let report = run(&layout, &m, &options);
+    assert!(report.downloaded + report.repaired_store >= 1, "{report:?}");
+    assert_eq!(fs::read_to_string(&game_file).unwrap(), "mod-a-content");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn recheck_reports_files_that_were_deleted_from_the_game_folder() {
+    let a = item("mods/a.jar", "mods/a/a.jar", "mod-a-content");
+    let b = item("mods/b.jar", "mods/b/b.jar", "mod-b-content");
+    let server = serve(&[&a, &b]);
+    let root = temp_root("deleted");
+    let layout = Layout::new(&root);
+    let m = manifest(&server, "srv-a", 1, &[a, b]);
+
+    run(&layout, &m, &SyncOptions::default());
+    let game = layout.game_dir("srv-a").unwrap();
+    fs::remove_file(game.join("mods/a.jar")).unwrap();
+    fs::remove_file(game.join("mods/b.jar")).unwrap();
+
+    let options = SyncOptions {
+        recheck: true,
+        ..SyncOptions::default()
+    };
+    let report = run(&layout, &m, &options);
+    assert_eq!(report.linked + report.copied, 2, "{report:?}");
+    assert!(game.join("mods/a.jar").is_file());
+    assert!(game.join("mods/b.jar").is_file());
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn two_servers_share_one_store_copy() {
     let shared = item("mods/shared.jar", "mods/shared/shared.jar", "shared-mod");
     let only_b = item("mods/b.jar", "mods/b/b.jar", "only-b");

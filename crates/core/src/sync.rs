@@ -14,6 +14,7 @@ use crate::manifest::{Manifest, ManifestFile, Overwrite, Requirement};
 #[derive(Debug, Clone, Default)]
 pub struct SyncOptions {
     pub optional: HashMap<String, bool>,
+    pub recheck: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -109,6 +110,9 @@ pub fn sync(
     let game_dir = layout.game_dir(&manifest.server.slug)?;
     fs::create_dir_all(&game_dir).at(&game_dir)?;
     let mut cache = HashCache::load(layout);
+    if options.recheck {
+        cache.clear();
+    }
 
     let mut report = SyncReport::default();
     let enabled: Vec<&ManifestFile> = manifest

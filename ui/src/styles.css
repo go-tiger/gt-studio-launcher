@@ -514,8 +514,13 @@ p {
   font-size: 14px;
   text-align: left;
 }
-.pop-item:hover {
+.pop-item:hover:not(:disabled) {
   background: var(--panel2);
+}
+.pop-item:disabled {
+  color: var(--muted);
+  opacity: 0.5;
+  cursor: default;
 }
 .pop-sep {
   height: 1px;

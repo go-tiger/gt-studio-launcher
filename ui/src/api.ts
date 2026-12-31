@@ -136,6 +136,8 @@ export const api = {
     invoke<void>('play_server', { slug, uuid }),
   updateServer: (slug: string, uuid: string) =>
     invoke<void>('update_server', { slug, uuid }),
+  verifyServer: (slug: string, uuid: string) =>
+    invoke<void>('verify_server', { slug, uuid }),
   stop: () => invoke<void>('stop_game'),
   listLogs: (slug: string) => invoke<LogFile[]>('list_logs', { slug }),
   readLog: (slug: string, kind: LogKind, name: string) =>
