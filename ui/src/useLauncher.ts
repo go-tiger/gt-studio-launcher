@@ -126,7 +126,7 @@ export function useLauncher() {
           next('게임 실행 중', null, 'running');
           log(`게임 시작 (pid ${ev.pid})`);
         } else {
-          log(ev.success ? '게임이 종료되었습니다' : `게임이 비정상 종료되었습니다 (${ev.code ?? '?'})`);
+          log(ev.success ? '게임이 종료되었습니다' : `게임이 비정상 종료되었습니다 (${ev.code ?? '?'}). 설정의 문제 해결에서 로그를 볼 수 있습니다`);
         }
       }
     };

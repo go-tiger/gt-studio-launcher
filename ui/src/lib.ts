@@ -56,3 +56,19 @@ export function openLink(value: string | null): void {
   const url = webUrl(value);
   if (url) void openUrl(url);
 }
+
+export function bytesText(size: number): string {
+  if (size < 1024) return `${size}B`;
+  if (size < 1024 * 1024) return `${Math.round(size / 1024)}KB`;
+  return `${(size / 1024 / 1024).toFixed(1)}MB`;
+}
+
+export function dateText(seconds: number): string {
+  if (!seconds) return '';
+  return new Date(seconds * 1000).toLocaleString('ko-KR', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}

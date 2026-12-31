@@ -1,6 +1,7 @@
 pub mod api;
 pub mod auth;
 pub mod catalog;
+pub mod diagnostics;
 pub mod error;
 pub mod game;
 pub mod hash;
