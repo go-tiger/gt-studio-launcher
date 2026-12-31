@@ -15,6 +15,7 @@ use gt_core::manifest::Manifest;
 use gt_core::members::MembersAuth;
 use gt_core::memory;
 use gt_core::play::{PlayEvent, PlayRequest, play};
+use gt_core::screenshots::{self, Screenshot};
 use gt_core::seen;
 use gt_core::settings::Settings;
 use gt_core::synced;
@@ -365,6 +366,23 @@ fn open_screenshots_folder(
 }
 
 #[tauri::command]
+async fn list_screenshots(state: State<'_, AppState>) -> Result<Vec<Screenshot>, String> {
+    let layout = state.layout.clone();
+    blocking(move || Ok(screenshots::list(&layout))).await
+}
+
+#[tauri::command]
+fn screenshot_image(
+    state: State<'_, AppState>,
+    slug: String,
+    name: String,
+) -> Result<tauri::ipc::Response, String> {
+    screenshots::read(&state.layout, &slug, &name)
+        .map(tauri::ipc::Response::new)
+        .map_err(text)
+}
+
+#[tauri::command]
 fn data_folder(state: State<'_, AppState>) -> String {
     state.layout.root().to_string_lossy().into_owned()
 }
@@ -425,6 +443,8 @@ fn main() {
             open_screenshots_folder,
             clear_caches,
             data_folder,
+            list_screenshots,
+            screenshot_image,
             open_data_folder,
             verify_server,
             stop_game,

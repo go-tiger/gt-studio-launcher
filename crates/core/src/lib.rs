@@ -16,6 +16,7 @@ pub mod memory;
 pub mod msa;
 pub mod paths;
 pub mod play;
+pub mod screenshots;
 pub mod secrets;
 pub mod seen;
 pub mod settings;

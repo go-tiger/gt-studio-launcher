@@ -7,6 +7,8 @@ export type Settings = {
   memory: Record<string, number>;
 };
 
+export type Screenshot = { slug: string; name: string; path: string; size: number; modified: number };
+
 export type SystemMemory = { total_mb: number | null; max_allowed_mb: number | null };
 
 export type ManifestServer = {
@@ -145,6 +147,8 @@ export const api = {
   openLogsFolder: (slug: string) => invoke<void>('open_logs_folder', { slug }),
   openScreenshotsFolder: (slug: string) => invoke<void>('open_screenshots_folder', { slug }),
   clearCaches: () => invoke<number>('clear_caches'),
+  listScreenshots: () => invoke<Screenshot[]>('list_screenshots'),
+  screenshotImage: (slug: string, name: string) => invoke<ArrayBuffer>('screenshot_image', { slug, name }),
   dataFolder: () => invoke<string>('data_folder'),
   openDataFolder: () => invoke<void>('open_data_folder'),
 };

@@ -4,6 +4,7 @@ import AccountView from './components/AccountView';
 import Home from './components/Home';
 import LogPanel from './components/LogPanel';
 import ModsPanel from './components/ModsPanel';
+import ScreenshotsView from './components/ScreenshotsView';
 import ServersView from './components/ServersView';
 import SettingsView from './components/SettingsView';
 import TopBar, { type View } from './components/TopBar';
@@ -131,6 +132,10 @@ export function App() {
             }}
             onRefresh={() => void launcher.refresh()}
           />
+        )}
+
+        {view === 'shots' && (
+          <ScreenshotsView servers={launcher.list} selectedSlug={selected?.server.slug ?? null} onError={launcher.setError} />
         )}
 
         {view === 'account' && (
