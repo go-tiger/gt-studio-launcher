@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use crate::error::{Error, Result};
 use crate::layout::Layout;
 
-pub const SERVICE: &str = "dev.gotiger.launcher";
+pub const SERVICE: &str = "GT-Studio-Launcher";
 pub const CHUNK_CHARS: usize = 1000;
 
 pub trait RawStore: Send + Sync {
@@ -28,6 +28,10 @@ impl SecretStore {
 
     pub fn open(layout: &Layout) -> Self {
         SecretStore::new(default_raw(layout), CHUNK_CHARS)
+    }
+
+    pub fn open_legacy(layout: &Layout) -> Self {
+        SecretStore::new(legacy_raw(layout), CHUNK_CHARS)
     }
 
     pub fn get(&self, name: &str) -> Result<Option<String>> {
@@ -108,6 +112,12 @@ impl MemoryStore {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+
+    pub fn keys(&self) -> Vec<String> {
+        let mut keys: Vec<String> = self.values.lock().unwrap().keys().cloned().collect();
+        keys.sort();
+        keys
+    }
 }
 
 impl RawStore for MemoryStore {
@@ -144,12 +154,36 @@ impl<T: RawStore + ?Sized> RawStore for std::sync::Arc<T> {
 }
 
 #[cfg(windows)]
-pub struct KeyringStore;
+pub struct KeyringStore {
+    suffix: &'static str,
+}
 
 #[cfg(windows)]
 impl KeyringStore {
-    fn entry(key: &str) -> Result<keyring::Entry> {
-        keyring::Entry::new(SERVICE, key)
+    pub fn current() -> Self {
+        KeyringStore { suffix: "" }
+    }
+
+    pub fn legacy() -> Self {
+        KeyringStore {
+            suffix: ".dev.gotiger.launcher",
+        }
+    }
+
+    fn entry(&self, key: &str) -> Result<keyring_core::Entry> {
+        static READY: std::sync::OnceLock<std::result::Result<(), String>> =
+            std::sync::OnceLock::new();
+        READY
+            .get_or_init(|| {
+                windows_native_keyring_store::Store::new()
+                    .map(|store| keyring_core::set_default_store(store))
+                    .map_err(|e| e.to_string())
+            })
+            .clone()
+            .map_err(|e| Error::Auth(format!("자격 증명 관리자를 열지 못했습니다: {e}")))?;
+        let target = format!("{key}{}", self.suffix);
+        let modifiers = std::collections::HashMap::from([("target", target.as_str())]);
+        keyring_core::Entry::new_with_modifiers(SERVICE, key, &modifiers)
             .map_err(|e| Error::Auth(format!("자격 증명 관리자를 열지 못했습니다: {e}")))
     }
 }
@@ -157,22 +191,22 @@ impl KeyringStore {
 #[cfg(windows)]
 impl RawStore for KeyringStore {
     fn get(&self, key: &str) -> Result<Option<String>> {
-        match Self::entry(key)?.get_password() {
+        match self.entry(key)?.get_password() {
             Ok(value) => Ok(Some(value)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(e) => Err(Error::Auth(format!("자격 증명 관리자 읽기 실패: {e}"))),
         }
     }
 
     fn set(&self, key: &str, value: &str) -> Result<()> {
-        Self::entry(key)?
+        self.entry(key)?
             .set_password(value)
             .map_err(|e| Error::Auth(format!("자격 증명 관리자 쓰기 실패: {e}")))
     }
 
     fn delete(&self, key: &str) -> Result<()> {
-        match Self::entry(key)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        match self.entry(key)?.delete_credential() {
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(e) => Err(Error::Auth(format!("자격 증명 관리자 삭제 실패: {e}"))),
         }
     }
@@ -245,12 +279,22 @@ impl RawStore for FileStore {
 
 #[cfg(windows)]
 fn default_raw(_layout: &Layout) -> Box<dyn RawStore> {
-    Box::new(KeyringStore)
+    Box::new(KeyringStore::current())
+}
+
+#[cfg(windows)]
+fn legacy_raw(_layout: &Layout) -> Box<dyn RawStore> {
+    Box::new(KeyringStore::legacy())
 }
 
 #[cfg(not(windows))]
 fn default_raw(layout: &Layout) -> Box<dyn RawStore> {
     Box::new(FileStore::new(layout.root().join("secrets")))
+}
+
+#[cfg(not(windows))]
+fn legacy_raw(layout: &Layout) -> Box<dyn RawStore> {
+    default_raw(layout)
 }
 
 #[cfg(test)]

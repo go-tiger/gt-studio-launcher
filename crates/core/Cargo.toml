@@ -15,7 +15,8 @@ thiserror = "2"
 ureq = "3"
 
 [target.'cfg(windows)'.dependencies]
-keyring = "4.2"
+keyring-core = "1"
+windows-native-keyring-store = "1"
 windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
 
 [dev-dependencies]

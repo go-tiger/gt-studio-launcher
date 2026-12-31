@@ -12,6 +12,7 @@ use crate::secrets::SecretStore;
 pub const DEFAULT_APP_ID: &str = "8075f7ce-dec1-4dec-9925-3d15372b291d";
 
 const INDEX_VERSION: u32 = 2;
+const KEY_PREFIX: &str = "GT-Studio-Launcher";
 
 static INDEX_LOCK: Mutex<()> = Mutex::new(());
 
@@ -146,6 +147,7 @@ pub struct Accounts {
     app_id: String,
     file: PathBuf,
     store: Arc<SecretStore>,
+    legacy: Arc<SecretStore>,
     microsoft: Arc<dyn Microsoft>,
 }
 
@@ -155,6 +157,7 @@ impl Accounts {
             layout,
             app_id,
             Arc::new(SecretStore::open(layout)),
+            Arc::new(SecretStore::open_legacy(layout)),
             Arc::new(LiveMicrosoft),
         )
     }
@@ -163,12 +166,14 @@ impl Accounts {
         layout: &Layout,
         app_id: &str,
         store: Arc<SecretStore>,
+        legacy: Arc<SecretStore>,
         microsoft: Arc<dyn Microsoft>,
     ) -> Self {
         Accounts {
             app_id: app_id.to_string(),
             file: layout.root().join("accounts.json"),
             store,
+            legacy,
             microsoft,
         }
     }
@@ -202,15 +207,13 @@ impl Accounts {
                 .find(|r| r.app_id == self.app_id && normalize_uuid(&r.uuid) == wanted)
                 .ok_or_else(|| Error::NoAccount(uuid.to_string()))?
         };
-        let access_key = self.key(&record.uuid, "access");
-        if let Some(access_token) = self.store.get(&access_key)?
+        if let Some(access_token) = self.read_secret(&record.uuid, "access")?
             && let Some(profile) = self.microsoft.fetch_profile(&access_token)?
         {
             return Ok(self.session_from(&record, &profile.name, access_token));
         }
         let refresh_token = self
-            .store
-            .get(&self.key(&record.uuid, "refresh"))?
+            .read_secret(&record.uuid, "refresh")?
             .ok_or(Error::LoginRequired)?;
         let tokens = self.microsoft.refresh(&self.app_id, &refresh_token)?;
         let account = tokens.account.clone();
@@ -235,8 +238,10 @@ impl Accounts {
             .position(|r| r.app_id == self.app_id && normalize_uuid(&r.uuid) == wanted)
             .ok_or_else(|| Error::NoAccount(uuid.to_string()))?;
         let record = index.accounts.remove(position);
-        self.store.delete(&self.key(&record.uuid, "refresh"))?;
-        self.store.delete(&self.key(&record.uuid, "access"))?;
+        for kind in ["refresh", "access"] {
+            self.store.delete(&self.key(&record.uuid, kind))?;
+            let _ = self.legacy.delete(&self.legacy_key(&record.uuid, kind));
+        }
         self.write(&index)
     }
 
@@ -252,7 +257,25 @@ impl Accounts {
     }
 
     fn key(&self, uuid: &str, kind: &str) -> String {
+        format!("{KEY_PREFIX}:{kind}:{}", normalize_uuid(uuid))
+    }
+
+    fn legacy_key(&self, uuid: &str, kind: &str) -> String {
         format!("{}:{}:{kind}", self.app_id, normalize_uuid(uuid))
+    }
+
+    fn read_secret(&self, uuid: &str, kind: &str) -> Result<Option<String>> {
+        let key = self.key(uuid, kind);
+        if let Some(value) = self.store.get(&key)? {
+            return Ok(Some(value));
+        }
+        let legacy_key = self.legacy_key(uuid, kind);
+        let Some(value) = self.legacy.get(&legacy_key).ok().flatten() else {
+            return Ok(None);
+        };
+        self.store.set(&key, &value)?;
+        let _ = self.legacy.delete(&legacy_key);
+        Ok(Some(value))
     }
 
     fn save(&self, tokens: &Tokens) -> Result<AccountInfo> {
@@ -315,12 +338,11 @@ impl Accounts {
         };
         for old in legacy.accounts {
             let uuid = normalize_uuid(&old.uuid);
-            let key = format!("{}:{uuid}", old.app_id);
             self.store
-                .set(&format!("{key}:refresh"), &old.refresh_token)?;
+                .set(&self.key(&uuid, "refresh"), &old.refresh_token)?;
             if !old.access_token.is_empty() {
                 self.store
-                    .set(&format!("{key}:access"), &old.access_token)?;
+                    .set(&self.key(&uuid, "access"), &old.access_token)?;
             }
             index.accounts.push(Record {
                 app_id: old.app_id,
@@ -438,13 +460,24 @@ mod tests {
         root
     }
 
-    fn accounts(root: &std::path::Path, fake: Arc<Fake>) -> (Accounts, Arc<MemoryStore>) {
+    fn accounts_with_legacy(
+        root: &std::path::Path,
+        fake: Arc<Fake>,
+    ) -> (Accounts, Arc<MemoryStore>, Arc<MemoryStore>) {
         let raw = Arc::new(MemoryStore::default());
+        let legacy_raw = Arc::new(MemoryStore::default());
         let store = Arc::new(SecretStore::new(Box::new(raw.clone()), 1000));
+        let legacy = Arc::new(SecretStore::new(Box::new(legacy_raw.clone()), 1000));
         (
-            Accounts::with_parts(&Layout::new(root), DEFAULT_APP_ID, store, fake),
+            Accounts::with_parts(&Layout::new(root), DEFAULT_APP_ID, store, legacy, fake),
             raw,
+            legacy_raw,
         )
+    }
+
+    fn accounts(root: &std::path::Path, fake: Arc<Fake>) -> (Accounts, Arc<MemoryStore>) {
+        let (accounts, raw, _) = accounts_with_legacy(root, fake);
+        (accounts, raw)
     }
 
     fn login(accounts: &Accounts) -> AccountInfo {
@@ -462,6 +495,64 @@ mod tests {
         assert!(!file.contains("refresh-1"));
         assert!(!file.contains("access-1"));
         assert!(file.contains("Notch"));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn secret_names_follow_the_launcher_name_kind_uuid_format() {
+        let root = temp_root("names");
+        let (accounts, raw) = accounts(&root, Fake::new(true));
+        login(&accounts);
+        let keys = raw.keys();
+        let refresh = format!("GT-Studio-Launcher:refresh:{UUID}");
+        let access = format!("GT-Studio-Launcher:access:{UUID}");
+        assert!(keys.contains(&refresh), "{keys:?}");
+        assert!(keys.contains(&access), "{keys:?}");
+        assert!(keys.iter().all(|k| k.starts_with("GT-Studio-Launcher:")));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn tokens_under_the_old_names_are_found_and_moved_to_the_new_names() {
+        let root = temp_root("legacy-names");
+        let (accounts, raw, legacy_raw) = accounts_with_legacy(&root, Fake::new(true));
+        login(&accounts);
+        let old_store = SecretStore::new(Box::new(legacy_raw.clone()), 1000);
+        for kind in ["refresh", "access"] {
+            let new_key = format!("GT-Studio-Launcher:{kind}:{UUID}");
+            let value = accounts.store.get(&new_key).unwrap().unwrap();
+            accounts.store.delete(&new_key).unwrap();
+            old_store
+                .set(&format!("{DEFAULT_APP_ID}:{UUID}:{kind}"), &value)
+                .unwrap();
+        }
+        assert!(raw.is_empty());
+        let session = accounts.session(UUID).unwrap();
+        assert_eq!(session.access_token(), "access-1");
+        assert!(
+            raw.keys()
+                .contains(&format!("GT-Studio-Launcher:access:{UUID}"))
+        );
+        assert!(
+            legacy_raw.keys().iter().all(|k| !k.contains("access")),
+            "{:?}",
+            legacy_raw.keys()
+        );
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn removing_an_account_also_clears_old_named_tokens() {
+        let root = temp_root("legacy-remove");
+        let (accounts, raw, legacy_raw) = accounts_with_legacy(&root, Fake::new(true));
+        login(&accounts);
+        let old_store = SecretStore::new(Box::new(legacy_raw.clone()), 1000);
+        old_store
+            .set(&format!("{DEFAULT_APP_ID}:{UUID}:refresh"), "old")
+            .unwrap();
+        accounts.remove(UUID).unwrap();
+        assert!(raw.is_empty());
+        assert!(legacy_raw.is_empty());
         fs::remove_dir_all(&root).unwrap();
     }
 
