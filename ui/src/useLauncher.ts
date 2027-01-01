@@ -106,12 +106,6 @@ export function useLauncher() {
     void loadServers(uuid);
   }, [accountsReady, uuid, loadServers]);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(''), 4000);
-    return () => clearTimeout(timer);
-  }, [notice]);
-
   const lastPhase = useRef<PlayState['phase']>('idle');
   useEffect(() => {
     if (lastPhase.current !== 'idle' && play.phase === 'idle' && accountsReady) void loadServers(uuid);

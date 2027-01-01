@@ -8,6 +8,7 @@ import ScreenshotsView from './components/ScreenshotsView';
 import ServersView from './components/ServersView';
 import SkinsView from './components/SkinsView';
 import SettingsView from './components/SettingsView';
+import Toast from './components/Toast';
 import TopBar, { type View } from './components/TopBar';
 import UpdateBanner from './components/UpdateBanner';
 import { addWornSkinOnce } from './components/skinStore';
@@ -59,33 +60,24 @@ export function App() {
       <main className="stage">
         <UpdateBanner state={updater.state} blocked={play.phase !== 'idle'} onInstall={() => void updater.install()} />
         {launcher.newSlugs.length > 0 && !error && (
-          <div className="toast info" role="status">
+          <Toast key={launcher.newSlugs.join(',')} kind="info" duration={3000} onClose={launcher.dismissNew}>
             <span>
               새 서버가 열렸습니다:{' '}
               {launcher.newSlugs
                 .map((slug) => launcher.list.find((item) => item.server.slug === slug)?.server.name ?? slug)
                 .join(', ')}
             </span>
-            <button type="button" onClick={launcher.dismissNew} aria-label="알림 닫기">
-              ✕
-            </button>
-          </div>
+          </Toast>
         )}
         {launcher.notice && !error && (
-          <div className="toast info" role="status">
+          <Toast key={launcher.notice} kind="info" duration={4000} onClose={launcher.dismissNotice}>
             <span>{launcher.notice}</span>
-            <button type="button" onClick={launcher.dismissNotice} aria-label="알림 닫기">
-              ✕
-            </button>
-          </div>
+          </Toast>
         )}
         {error && (
-          <div className="toast" role="alert">
+          <Toast key={error} kind="error" duration={10000} onClose={() => launcher.setError('')}>
             <span>{error}</span>
-            <button type="button" onClick={() => launcher.setError('')} aria-label="오류 닫기">
-              ✕
-            </button>
-          </div>
+          </Toast>
         )}
 
         {view === 'home' && (
