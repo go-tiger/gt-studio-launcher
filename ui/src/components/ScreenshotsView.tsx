@@ -4,6 +4,7 @@ import { RefreshIcon } from './icons';
 
 type Props = {
   servers: ServerListItem[];
+  names?: Record<string, string>;
   selectedSlug: string | null;
   onError: (message: string) => void;
 };
@@ -81,7 +82,7 @@ function fullText(seconds: number): string {
   });
 }
 
-export default function ScreenshotsView({ servers, selectedSlug, onError }: Props) {
+export default function ScreenshotsView({ servers, names = {}, selectedSlug, onError }: Props) {
   const [shots, setShots] = useState<Screenshot[] | null>(null);
   const [filter, setFilter] = useState('all');
   const [viewing, setViewing] = useState<number | null>(null);
@@ -103,8 +104,8 @@ export default function ScreenshotsView({ servers, selectedSlug, onError }: Prop
   }, [load]);
 
   const nameOf = useCallback(
-    (slug: string) => servers.find((item) => item.server.slug === slug)?.server.name ?? slug,
-    [servers],
+    (slug: string) => servers.find((item) => item.server.slug === slug)?.server.name ?? names[slug] ?? slug,
+    [servers, names],
   );
 
   const slugs = useMemo(() => [...new Set((shots ?? []).map((shot) => shot.slug))], [shots]);

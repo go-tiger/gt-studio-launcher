@@ -17,6 +17,7 @@ use gt_core::memory;
 use gt_core::play::{PlayEvent, PlayRequest, play};
 use gt_core::screenshots::{self, Screenshot};
 use gt_core::seen;
+use gt_core::server_names;
 use gt_core::settings::Settings;
 use gt_core::skin_library::{self, LibrarySkin};
 use gt_core::skins::{self, SkinProfile};
@@ -207,6 +208,19 @@ struct ServerList {
     fetched: Fetched<Vec<ServerListItem>>,
     new_slugs: Vec<String>,
     synced: std::collections::HashMap<String, u32>,
+    names: std::collections::HashMap<String, String>,
+}
+
+fn remember_names(
+    layout: &Layout,
+    api_base: &str,
+    items: &[ServerListItem],
+) -> std::collections::HashMap<String, String> {
+    let pairs: Vec<(String, String)> = items
+        .iter()
+        .map(|item| (item.server.slug.clone(), item.server.name.clone()))
+        .collect();
+    server_names::remember(layout, api_base, &pairs)
 }
 
 #[tauri::command]
@@ -238,10 +252,12 @@ async fn list_servers(
             .map(|item| item.server.slug.clone())
             .collect();
         let synced = synced::known_or_installed(&layout, &settings.api_base, &slugs);
+        let names = remember_names(&layout, &settings.api_base, &fetched.value);
         Ok(ServerList {
             fetched,
             new_slugs,
             synced,
+            names,
         })
     })
     .await
@@ -260,10 +276,12 @@ async fn list_public_servers(state: State<'_, AppState>) -> Result<ServerList, S
             .map(|item| item.server.slug.clone())
             .collect();
         let synced = synced::known_or_installed(&layout, &settings.api_base, &slugs);
+        let names = remember_names(&layout, &settings.api_base, &fetched.value);
         Ok(ServerList {
             fetched,
             new_slugs: Vec::new(),
             synced,
+            names,
         })
     })
     .await

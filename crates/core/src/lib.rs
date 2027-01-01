@@ -19,6 +19,7 @@ pub mod play;
 pub mod screenshots;
 pub mod secrets;
 pub mod seen;
+pub mod server_names;
 pub mod settings;
 pub mod skin_library;
 pub mod skins;

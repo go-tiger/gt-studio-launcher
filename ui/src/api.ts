@@ -76,7 +76,7 @@ export type Manifest = {
   files: ManifestFile[];
 };
 
-export type ServerList = Fetched<ServerListItem[]> & { new_slugs: string[]; synced: Record<string, number> };
+export type ServerList = Fetched<ServerListItem[]> & { new_slugs: string[]; synced: Record<string, number>; names: Record<string, string> };
 
 export type Fetched<T> = {
   value: T;

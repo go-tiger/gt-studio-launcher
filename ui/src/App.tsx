@@ -150,7 +150,7 @@ export function App() {
         )}
 
         {view === 'shots' && (
-          <ScreenshotsView servers={launcher.list} selectedSlug={selected?.server.slug ?? null} onError={launcher.setError} />
+          <ScreenshotsView servers={launcher.list} names={servers?.names} selectedSlug={selected?.server.slug ?? null} onError={launcher.setError} />
         )}
 
         {view === 'skins' && (
