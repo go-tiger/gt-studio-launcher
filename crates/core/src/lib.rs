@@ -8,6 +8,7 @@ pub mod game;
 pub mod hash;
 pub mod hash_cache;
 pub mod http;
+pub mod java;
 pub mod layout;
 pub mod maintenance;
 pub mod manifest;

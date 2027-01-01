@@ -9,18 +9,21 @@ const WINDOW_SIZES: [number, number][] = [
   [2560, 1440],
 ];
 
-const JAVA_CHOICES: [JavaChoice, string][] = [
-  ['auto', '자동'],
-  ['bundled', '런처가 받는 자바'],
-  ['system', '이 PC의 자바'],
-];
-
 export function displayText(display: DisplaySettings): string {
   return display.fullscreen ? '전체 화면' : `${display.width} x ${display.height}`;
 }
 
 export function javaText(choice: JavaChoice): string {
-  return JAVA_CHOICES.find(([id]) => id === choice)?.[1] ?? '자동';
+  if (typeof choice === 'object') return `지정한 자바 (${folderOf(choice.path)})`;
+  if (choice === 'bundled') return '런처가 받는 자바';
+  if (choice === 'system') return '이 PC의 자바';
+  return '자동';
+}
+
+export function folderOf(path: string): string {
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  const bin = parts.lastIndexOf('bin');
+  return (bin > 0 ? parts[bin - 1] : parts[parts.length - 2] ?? path) || path;
 }
 
 type DisplayProps = {
@@ -57,36 +60,6 @@ export function DisplayChips({ value, base, followLabel, onChange }: DisplayProp
       >
         전체 화면
       </button>
-    </div>
-  );
-}
-
-type JavaProps = {
-  value: JavaChoice | null;
-  base: JavaChoice;
-  followLabel?: string;
-  onChange: (value: JavaChoice | null) => void;
-};
-
-export function JavaChips({ value, base, followLabel, onChange }: JavaProps) {
-  const shown = value ?? base;
-  return (
-    <div className="sd-chips" role="group" aria-label="자바">
-      {followLabel && (
-        <button type="button" className={value === null ? 'on' : ''} onClick={() => onChange(null)}>
-          {followLabel}
-        </button>
-      )}
-      {JAVA_CHOICES.map(([id, label]) => (
-        <button
-          key={id}
-          type="button"
-          className={(value !== null || !followLabel) && shown === id ? 'on' : ''}
-          onClick={() => onChange(id)}
-        >
-          {label}
-        </button>
-      ))}
     </div>
   );
 }

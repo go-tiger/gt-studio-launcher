@@ -134,6 +134,14 @@ pub fn play(
             crate::settings::JavaChoice::Auto => crate::game::JvmChoice::MojangThenSystem,
             crate::settings::JavaChoice::Bundled => crate::game::JvmChoice::Mojang,
             crate::settings::JavaChoice::System => crate::game::JvmChoice::System,
+            crate::settings::JavaChoice::Path(path) => {
+                if !std::path::Path::new(&path).is_file() {
+                    return Err(Error::Other(format!(
+                        "선택한 자바를 찾을 수 없습니다: {path}. 설정에서 다른 자바를 고르거나 자동으로 바꿔 주세요"
+                    )));
+                }
+                crate::game::JvmChoice::Static(std::path::PathBuf::from(path))
+            }
         },
     };
     let mut game = launch(layout, &manifest, &session, &launch_options, |event| {

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, type AccountInfo, type ServerListItem, type Settings, type SystemMemory } from '../api';
 import { openLink, SUPPORT_URL, WEBSITE_URL } from '../lib';
-import { DEFAULT_DISPLAY, DisplayChips, JavaChips } from './ChoiceChips';
+import { DEFAULT_DISPLAY, DisplayChips } from './ChoiceChips';
+import JavaPicker from './JavaPicker';
 import MemoryChips, { gbText } from './MemoryChips';
 import DiagnosticsPanel from './DiagnosticsPanel';
 import type { UpdateState } from '../useUpdater';
@@ -160,14 +161,15 @@ export default function SettingsView(props: Props) {
         <section className="cfg-card cfg-wide">
           <h2>자바</h2>
           <p className="note">게임을 실행할 자바를 정해요. 잘 모르면 자동이 가장 무난해요.</p>
-          <JavaChips
+          <JavaPicker
             value={settings?.java ?? 'auto'}
             base="auto"
-            onChange={(id) =>
-              id && void api.setJava(id).then(props.onSettings).catch((e) => props.onError(String(e)))
+            onError={props.onError}
+            onChange={(choice) =>
+              choice && void api.setJava(choice).then(props.onSettings).catch((e) => props.onError(String(e)))
             }
           />
-          <p className="note">자동은 런처가 받는 자바를 먼저 쓰고, 안 되면 이 PC에 설치된 자바를 써요.</p>
+          <p className="note">게임마다 필요한 자바 버전이 달라요. 맞지 않는 자바를 고르면 게임이 시작되지 않고 안내가 나와요.</p>
         </section>
 
         <section className="cfg-card cfg-wide">

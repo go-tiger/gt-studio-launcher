@@ -3,7 +3,15 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 export type DisplaySettings = { fullscreen: boolean; width: number; height: number };
 
-export type JavaChoice = 'auto' | 'bundled' | 'system';
+export type JavaChoice = 'auto' | 'bundled' | 'system' | { path: string };
+
+export type JavaInstall = {
+  path: string;
+  home: string;
+  major: number;
+  version: string;
+  vendor: string;
+};
 
 export type Settings = {
   api_base: string;
@@ -161,6 +169,8 @@ export const api = {
     invoke<Settings>('set_default_memory', { maxMb }),
   setDisplay: (fullscreen: boolean, width: number, height: number) =>
     invoke<Settings>('set_display', { fullscreen, width, height }),
+  listJava: () => invoke<JavaInstall[]>('list_java'),
+  checkJava: (path: string) => invoke<JavaInstall>('check_java', { path }),
   setJava: (choice: JavaChoice) => invoke<Settings>('set_java', { choice }),
   setServerDisplay: (slug: string, display: DisplaySettings | null) =>
     invoke<Settings>('set_server_display', { slug, display }),

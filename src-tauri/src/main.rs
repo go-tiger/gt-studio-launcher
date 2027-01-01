@@ -9,6 +9,7 @@ use gt_core::catalog::Catalog;
 use gt_core::data_dir;
 use gt_core::diagnostics::{self, LogFile, LogKind};
 use gt_core::error::Error;
+use gt_core::java::{self, JavaInstall};
 use gt_core::layout::Layout;
 use gt_core::maintenance;
 use gt_core::manifest::Manifest;
@@ -150,11 +151,33 @@ fn set_display(
     Ok(settings.clone())
 }
 
+fn checked_java(
+    choice: gt_core::settings::JavaChoice,
+) -> Result<gt_core::settings::JavaChoice, String> {
+    match choice {
+        gt_core::settings::JavaChoice::Path(path) => Ok(gt_core::settings::JavaChoice::Path(
+            java::inspect(&path).map_err(text)?.path,
+        )),
+        other => Ok(other),
+    }
+}
+
+#[tauri::command]
+async fn list_java() -> Result<Vec<JavaInstall>, String> {
+    blocking(|| Ok(java::detect())).await
+}
+
+#[tauri::command]
+async fn check_java(path: String) -> Result<JavaInstall, String> {
+    blocking(move || java::inspect(&path)).await
+}
+
 #[tauri::command]
 fn set_java(
     state: State<'_, AppState>,
     choice: gt_core::settings::JavaChoice,
 ) -> Result<Settings, String> {
+    let choice = checked_java(choice)?;
     let mut settings = state.settings.lock().unwrap();
     settings.set_java(choice);
     settings.save(&state.layout).map_err(text)?;
@@ -179,6 +202,7 @@ fn set_server_java(
     slug: String,
     choice: Option<gt_core::settings::JavaChoice>,
 ) -> Result<Settings, String> {
+    let choice = choice.map(checked_java).transpose()?;
     let mut settings = state.settings.lock().unwrap();
     settings.set_server_java(&slug, choice);
     settings.save(&state.layout).map_err(text)?;
@@ -827,6 +851,8 @@ fn main() {
             set_default_memory,
             set_display,
             set_java,
+            list_java,
+            check_java,
             set_server_display,
             set_server_java,
             system_memory,

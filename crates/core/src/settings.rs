@@ -11,13 +11,14 @@ pub const DEFAULT_API_BASE: &str = match option_env!("GT_LAUNCHER_API_BASE") {
     None => "http://localhost:8010",
 };
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JavaChoice {
     #[default]
     Auto,
     Bundled,
     System,
+    Path(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -169,7 +170,7 @@ impl Settings {
             memory: self.memory.clone(),
             default_memory: self.default_memory,
             display: self.display,
-            java: self.java,
+            java: self.java.clone(),
             server_display: self.server_display.clone(),
             server_java: self.server_java.clone(),
         };
@@ -209,7 +210,10 @@ impl Settings {
     }
 
     pub fn effective_java_for(&self, slug: &str) -> JavaChoice {
-        self.server_java.get(slug).copied().unwrap_or(self.java)
+        self.server_java
+            .get(slug)
+            .cloned()
+            .unwrap_or_else(|| self.java.clone())
     }
 
     pub fn set_server_display(&mut self, slug: &str, display: Option<Display>) {
@@ -304,6 +308,22 @@ mod tests {
             serde_json::to_string(&JavaChoice::Bundled).unwrap(),
             "\"bundled\""
         );
+    }
+
+    #[test]
+    fn a_chosen_java_path_round_trips_and_old_values_still_load() {
+        let choice = JavaChoice::Path(r"C:\Java\jdk-21\bin\javaw.exe".to_string());
+        let json = serde_json::to_string(&choice).unwrap();
+        assert_eq!(serde_json::from_str::<JavaChoice>(&json).unwrap(), choice);
+        assert!(json.starts_with("{\"path\""));
+        for old in ["\"auto\"", "\"bundled\"", "\"system\""] {
+            assert!(serde_json::from_str::<JavaChoice>(old).is_ok());
+        }
+        let mut settings = Settings::default();
+        settings.set_java(choice.clone());
+        assert_eq!(settings.effective_java_for("a"), choice);
+        settings.set_server_java("a", Some(JavaChoice::Bundled));
+        assert_eq!(settings.effective_java_for("a"), JavaChoice::Bundled);
     }
 
     #[test]

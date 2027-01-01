@@ -27,12 +27,13 @@ pub enum GameEvent {
     },
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum JvmChoice {
     #[default]
     MojangThenSystem,
     Mojang,
     System,
+    Static(PathBuf),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -68,13 +69,44 @@ impl RunningGame {
     }
 }
 
-struct Events<F: FnMut(GameEvent)>(F);
+struct Events<F: FnMut(GameEvent)> {
+    emit: F,
+    required_major: Option<u32>,
+    jvm: Option<(Option<String>, bool)>,
+    check_jvm: bool,
+}
 
 impl<F: FnMut(GameEvent)> Events<F> {
+    fn new(emit: F, check_jvm: bool) -> Self {
+        Events {
+            emit,
+            required_major: None,
+            jvm: None,
+            check_jvm,
+        }
+    }
+
     fn step(&mut self, name: &str) {
-        (self.0)(GameEvent::Step {
+        (self.emit)(GameEvent::Step {
             name: name.to_string(),
         });
+    }
+
+    fn jvm_problem(&self) -> Option<Error> {
+        if !self.check_jvm {
+            return None;
+        }
+        let (Some(version), false) = self.jvm.as_ref().map(|(v, ok)| (v.as_ref(), *ok))? else {
+            return None;
+        };
+        let need = match self.required_major {
+            Some(major) if major <= 8 => format!("자바 {major}"),
+            Some(major) => format!("자바 {major} 이상"),
+            None => "더 높은 버전의 자바".to_string(),
+        };
+        Some(Error::Other(format!(
+            "선택한 자바({version})는 이 게임과 맞지 않습니다. 이 게임은 {need}이 필요해요. 설정에서 맞는 자바를 고르거나 자동으로 바꿔 주세요"
+        )))
     }
 }
 
@@ -82,18 +114,34 @@ impl<F: FnMut(GameEvent)> base::Handler for Events<F> {
     fn on_event(&mut self, event: base::Event) {
         match event {
             base::Event::LoadedHierarchy { .. } => self.step("게임 버전 정보를 읽었습니다"),
-            base::Event::LoadJvm { .. } => self.step("Java를 확인하는 중"),
-            base::Event::LoadedJvm { .. } => self.step("Java 준비 완료"),
+            base::Event::LoadJvm { major_version } => {
+                self.required_major = Some(major_version);
+                self.step("Java를 확인하는 중");
+            }
+            base::Event::LoadedJvm {
+                version,
+                compatible,
+                ..
+            } => {
+                self.jvm = Some((version.map(str::to_string), compatible));
+                self.step("Java 준비 완료");
+            }
             base::Event::LoadedAssets { .. } => self.step("에셋 목록을 읽었습니다"),
             base::Event::VerifiedAssets { .. } => self.step("에셋 확인 완료"),
-            base::Event::DownloadResources { .. } => self.step("게임 파일을 받는 중"),
+            base::Event::DownloadResources { cancel } => {
+                if self.jvm_problem().is_some() {
+                    *cancel = true;
+                } else {
+                    self.step("게임 파일을 받는 중");
+                }
+            }
             base::Event::DownloadedResources => self.step("게임 파일 받기 완료"),
             base::Event::DownloadProgress {
                 count,
                 total_count,
                 size,
                 total_size,
-            } => (self.0)(GameEvent::Download {
+            } => (self.emit)(GameEvent::Download {
                 count,
                 total_count,
                 size,
@@ -166,10 +214,11 @@ fn configure(
 ) -> Result<()> {
     let game_dir = layout.game_dir(&manifest.server.slug)?;
     fs::create_dir_all(&game_dir).at(&game_dir)?;
-    let policy = match options.jvm {
+    let policy = match &options.jvm {
         JvmChoice::MojangThenSystem => JvmPolicy::MojangThenSystem,
         JvmChoice::Mojang => JvmPolicy::Mojang,
         JvmChoice::System => JvmPolicy::System,
+        JvmChoice::Static(path) => JvmPolicy::Static(path.clone()),
     };
     let base = installer.base_mut();
     base.set_main_dir(layout.main_dir());
@@ -232,7 +281,7 @@ pub fn prepare(
     options: &LaunchOptions,
     on_event: impl FnMut(GameEvent),
 ) -> Result<base::Game> {
-    let mut events = Events(on_event);
+    let mut events = Events::new(on_event, matches!(options.jvm, JvmChoice::Static(_)));
     events.step("게임 설치를 확인하는 중");
     let game_version = manifest.game.minecraft_version.clone();
     let loader = &manifest.game.loader;
@@ -244,9 +293,14 @@ pub fn prepare(
                 fabric::LoaderVersion::Name(loader.version.clone()),
             );
             configure(installer.mojang_mut(), layout, manifest, session, options)?;
-            installer
-                .install(&mut events)
-                .map_err(|e| Error::Other(chain(&e)))?
+            match installer.install(&mut events) {
+                Ok(game) => game,
+                Err(e) => {
+                    return Err(events
+                        .jvm_problem()
+                        .unwrap_or_else(|| Error::Other(chain(&e))));
+                }
+            }
         }
         LoaderKind::Forge | LoaderKind::NeoForge => {
             let kind = if loader.kind == LoaderKind::Forge {
@@ -257,9 +311,14 @@ pub fn prepare(
             let mut installer =
                 forge::Installer::new(kind, forge::Version::Name(forge_version_name(manifest)));
             configure(installer.mojang_mut(), layout, manifest, session, options)?;
-            installer
-                .install(&mut events)
-                .map_err(|e| Error::Other(chain(&e)))?
+            match installer.install(&mut events) {
+                Ok(game) => game,
+                Err(e) => {
+                    return Err(events
+                        .jvm_problem()
+                        .unwrap_or_else(|| Error::Other(chain(&e))));
+                }
+            }
         }
     };
     inject_auth(&mut game.game_args, session)?;

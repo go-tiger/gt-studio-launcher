@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, type DisplaySettings, type JavaChoice, type Manifest, type ServerListItem, type Settings, type SystemMemory } from '../api';
 import { initialOf, versionText, webUrl } from '../lib';
-import { DEFAULT_DISPLAY, DisplayChips, JavaChips, displayText, javaText } from './ChoiceChips';
+import { DEFAULT_DISPLAY, DisplayChips, displayText, javaText } from './ChoiceChips';
+import JavaPicker from './JavaPicker';
 import MemoryChips, { gbText } from './MemoryChips';
 import DiagnosticsPanel from './DiagnosticsPanel';
 
@@ -245,10 +246,11 @@ export default function ServerSettings({ item, uuid, settings, busy, canReset, o
           {tab === 'java' && (
             <>
               <div className="sd-label">자바</div>
-              <JavaChips
+              <JavaPicker
                 value={settings?.server_java?.[slug] ?? null}
                 base={commonJava}
                 followLabel={`공통 설정 따르기 (${javaText(commonJava)})`}
+                onError={onError}
                 onChange={(value) => void changeJava(value)}
               />
               <p className="note">공통 값은 런처 설정에서 바꿔요.</p>

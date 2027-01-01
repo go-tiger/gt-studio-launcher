@@ -1785,3 +1785,87 @@ p {
   display: flex;
   gap: 10px;
 }
+
+.java-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.java-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.java-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+
+.java-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.java-row.on {
+  border-color: #ffb42e;
+  background: rgba(255, 180, 46, 0.08);
+}
+
+.java-row input {
+  margin-top: 3px;
+  accent-color: #ffb42e;
+}
+
+.java-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.java-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.java-sub {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.java-path {
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.java-custom {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.java-custom input {
+  flex: 1;
+  min-width: 220px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.java-custom input:focus {
+  outline: none;
+  border-color: #ffb42e;
+}
