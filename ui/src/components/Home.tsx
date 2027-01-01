@@ -54,7 +54,16 @@ export default function Home(props: Props) {
       <div className="home empty-home">
         <HeroArt slug="empty" backgroundUrl={null} />
         <div className="hero-text">
-          <h1>{loading ? '서버 목록을 불러오는 중' : failed ? '서버 목록을 불러오지 못했습니다' : '게시된 서버가 없습니다'}</h1>
+          {loading ? (
+            <div className="skel-hero" role="status" aria-live="polite">
+              <span className="sr-only">서버 목록을 불러오는 중</span>
+              <div className="skel skel-title" aria-hidden="true" />
+              <div className="skel skel-line" aria-hidden="true" />
+              <div className="skel skel-button" aria-hidden="true" />
+            </div>
+          ) : (
+            <h1>{failed ? '서버 목록을 불러오지 못했습니다' : '게시된 서버가 없습니다'}</h1>
+          )}
           {!loading && !failed && <p className="sub">서버가 게시되면 이곳에 나타납니다.</p>}
           {!loading && failed && <p className="sub">연결 상태나 설정의 서버 주소를 확인해 주세요.</p>}
           {notes.map((note) => (

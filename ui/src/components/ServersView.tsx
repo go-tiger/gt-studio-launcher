@@ -27,7 +27,17 @@ export default function ServersView({ servers, selectedSlug, newSlugs = [], sync
       {servers?.from_cache && <p className="note">오프라인이라 마지막으로 받은 목록을 보여 줍니다.</p>}
       {servers?.warning && <p className="note">{servers.warning}</p>}
       {!loading && list.length === 0 && <p className="note">게시된 서버가 없습니다.</p>}
-      <div className="grid">
+      <div className="grid" aria-busy={loading && list.length === 0}>
+        {loading && list.length === 0 && (
+          <>
+            <span className="sr-only" role="status">
+              서버 목록을 불러오는 중
+            </span>
+            {[0, 1, 2, 3, 4, 5].map((index) => (
+              <div key={index} className="skel skel-card" aria-hidden="true" />
+            ))}
+          </>
+        )}
         {list.map((item) => (
           <ServerCard
             key={item.server.slug}
