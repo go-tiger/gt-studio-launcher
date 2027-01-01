@@ -19,6 +19,7 @@ use gt_core::screenshots::{self, Screenshot};
 use gt_core::seen;
 use gt_core::server_names;
 use gt_core::settings::Settings;
+use gt_core::studio::{self, Me, Poll, StudioUser};
 use gt_core::skin_library::{self, LibrarySkin};
 use gt_core::skins::{self, SkinProfile};
 use gt_core::synced;
@@ -316,6 +317,140 @@ fn logout(state: State<'_, AppState>, uuid: String) -> Result<(), String> {
     Accounts::new(&state.layout, DEFAULT_APP_ID)
         .remove(&uuid)
         .map_err(text)
+}
+
+#[derive(Serialize)]
+struct StudioState {
+    logged_in: bool,
+    user: Option<StudioUser>,
+    offline: bool,
+}
+
+#[derive(Serialize)]
+struct StudioBegin {
+    device_code: String,
+    user_code: String,
+    url: String,
+    expires_in: u64,
+    interval: u64,
+}
+
+#[derive(Serialize)]
+struct StudioPollReply {
+    status: &'static str,
+    user: Option<StudioUser>,
+}
+
+fn studio_saved_state(state: &AppState) -> StudioState {
+    let base = settings_of(state).api_base;
+    match Accounts::new(&state.layout, DEFAULT_APP_ID).studio_login(&base) {
+        Some(login) => StudioState {
+            logged_in: true,
+            user: Some(login.user),
+            offline: false,
+        },
+        None => StudioState {
+            logged_in: false,
+            user: None,
+            offline: false,
+        },
+    }
+}
+
+#[tauri::command]
+fn studio_state(state: State<'_, AppState>) -> StudioState {
+    studio_saved_state(&state)
+}
+
+#[tauri::command]
+async fn studio_verify(state: State<'_, AppState>) -> Result<StudioState, String> {
+    let layout = state.layout.clone();
+    let base = settings_of(&state).api_base;
+    blocking(move || {
+        let accounts = Accounts::new(&layout, DEFAULT_APP_ID);
+        let Some(login) = accounts.studio_login(&base) else {
+            return Ok(StudioState {
+                logged_in: false,
+                user: None,
+                offline: false,
+            });
+        };
+        match studio::me(&base, &login.token) {
+            Ok(Me::Valid(user)) => {
+                if user != login.user {
+                    let _ = accounts.save_studio_login(&base, &login.token, &user);
+                }
+                Ok(StudioState {
+                    logged_in: true,
+                    user: Some(user),
+                    offline: false,
+                })
+            }
+            Ok(Me::Rejected) => {
+                accounts.clear_studio_login();
+                Ok(StudioState {
+                    logged_in: false,
+                    user: None,
+                    offline: false,
+                })
+            }
+            Err(_) => Ok(StudioState {
+                logged_in: true,
+                user: Some(login.user),
+                offline: true,
+            }),
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn studio_begin(state: State<'_, AppState>) -> Result<StudioBegin, String> {
+    let base = settings_of(&state).api_base;
+    blocking(move || {
+        let start = studio::start(&base)?;
+        Ok(StudioBegin {
+            device_code: start.device_code,
+            user_code: start.user_code,
+            url: start.url,
+            expires_in: start.expires_in,
+            interval: start.interval,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn studio_poll(
+    state: State<'_, AppState>,
+    device_code: String,
+) -> Result<StudioPollReply, String> {
+    let layout = state.layout.clone();
+    let base = settings_of(&state).api_base;
+    blocking(move || match studio::poll(&base, &device_code) {
+        Ok(Poll::Pending) => Ok(StudioPollReply {
+            status: "pending",
+            user: None,
+        }),
+        Ok(Poll::Approved { token, user }) => {
+            Accounts::new(&layout, DEFAULT_APP_ID).save_studio_login(&base, &token, &user)?;
+            Ok(StudioPollReply {
+                status: "approved",
+                user: Some(user),
+            })
+        }
+        Err(Error::StudioLoginExpired) => Ok(StudioPollReply {
+            status: "expired",
+            user: None,
+        }),
+        Err(error) => Err(error),
+    })
+    .await
+}
+
+#[tauri::command]
+fn studio_logout(state: State<'_, AppState>) {
+    Accounts::new(&state.layout, DEFAULT_APP_ID).clear_studio_login();
 }
 
 #[tauri::command]
@@ -687,6 +822,11 @@ fn main() {
             accounts,
             logout,
             begin_login,
+            studio_state,
+            studio_verify,
+            studio_begin,
+            studio_poll,
+            studio_logout,
             play_server,
             update_server,
             open_screenshots_folder,

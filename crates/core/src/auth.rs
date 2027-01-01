@@ -118,6 +118,23 @@ struct Record {
     xuid: String,
 }
 
+const STUDIO_VALID_FOR_SECONDS: u64 = 29 * 24 * 60 * 60;
+
+#[derive(Debug, Clone)]
+pub struct StudioLogin {
+    pub token: String,
+    pub user: crate::studio::StudioUser,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StudioSaved {
+    base: String,
+    token: String,
+    name: String,
+    avatar_url: String,
+    obtained: u64,
+}
+
 #[derive(Serialize, Deserialize)]
 struct MemberToken {
     base: String,
@@ -251,6 +268,60 @@ impl Accounts {
             xuid: account.xuid,
             access_token: account.access_token,
         })
+    }
+
+    fn studio_key(&self) -> String {
+        format!("{KEY_PREFIX}:studio")
+    }
+
+    pub fn studio_login(&self, api_base: &str) -> Option<StudioLogin> {
+        let raw = self.store.get(&self.studio_key()).ok().flatten()?;
+        let saved: StudioSaved = serde_json::from_str(&raw).ok()?;
+        if saved.base != api_base.trim_end_matches('/') {
+            return None;
+        }
+        let now = epoch_seconds();
+        if saved.obtained > now + 300 || now.saturating_sub(saved.obtained) >= STUDIO_VALID_FOR_SECONDS {
+            return None;
+        }
+        Some(StudioLogin {
+            token: saved.token,
+            user: crate::studio::StudioUser {
+                name: saved.name,
+                avatar_url: saved.avatar_url,
+            },
+        })
+    }
+
+    pub fn save_studio_login(
+        &self,
+        api_base: &str,
+        token: &str,
+        user: &crate::studio::StudioUser,
+    ) -> Result<()> {
+        self.save_studio_login_at(api_base, token, user, epoch_seconds())
+    }
+
+    fn save_studio_login_at(
+        &self,
+        api_base: &str,
+        token: &str,
+        user: &crate::studio::StudioUser,
+        obtained: u64,
+    ) -> Result<()> {
+        let json = serde_json::to_string(&StudioSaved {
+            base: api_base.trim_end_matches('/').to_string(),
+            token: token.to_string(),
+            name: user.name.clone(),
+            avatar_url: user.avatar_url.clone(),
+            obtained,
+        })
+        .map_err(|e| Error::Other(e.to_string()))?;
+        self.store.set(&self.studio_key(), &json)
+    }
+
+    pub fn clear_studio_login(&self) {
+        let _ = self.store.delete(&self.studio_key());
     }
 
     pub fn member_token(&self, uuid: &str, api_base: &str) -> Option<(String, Duration)> {
@@ -646,6 +717,40 @@ mod tests {
         }
         assert!(accounts.session_stored(UUID).unwrap().is_none());
         assert!(accounts.session_stored("ffffffffffffffffffffffffffffffff").is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn studio_login_is_saved_per_backend_and_expires() {
+        let root = temp_root("studio");
+        let (accounts, raw) = accounts(&root, Fake::new(true));
+        let user = crate::studio::StudioUser {
+            name: "테스터".to_string(),
+            avatar_url: "https://a.test/x.png".to_string(),
+        };
+        assert!(accounts.studio_login("https://api.test").is_none());
+        accounts
+            .save_studio_login("https://api.test/", "tok-1", &user)
+            .unwrap();
+        let saved = accounts.studio_login("https://api.test").unwrap();
+        assert_eq!(saved.token, "tok-1");
+        assert_eq!(saved.user, user);
+        assert!(accounts.studio_login("https://other.test").is_none());
+        assert!(raw.keys().iter().any(|key| key.ends_with(":studio#0") || key.ends_with(":studio")), "{:?}", raw.keys());
+        let now = epoch_seconds();
+        accounts
+            .save_studio_login_at("https://api.test", "old", &user, now - 30 * 24 * 60 * 60)
+            .unwrap();
+        assert!(accounts.studio_login("https://api.test").is_none());
+        accounts
+            .save_studio_login_at("https://api.test", "future", &user, now + 3600)
+            .unwrap();
+        assert!(accounts.studio_login("https://api.test").is_none());
+        accounts
+            .save_studio_login("https://api.test", "tok-2", &user)
+            .unwrap();
+        accounts.clear_studio_login();
+        assert!(accounts.studio_login("https://api.test").is_none());
         fs::remove_dir_all(&root).unwrap();
     }
 

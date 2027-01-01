@@ -22,6 +22,17 @@ export type SkinProfile = { name: string; skin: Skin | null; capes: Cape[] };
 
 export type LibrarySkin = { id: string; name: string; slim: boolean; cape?: string | null };
 
+export type StudioUser = { name: string; avatarUrl: string };
+export type StudioState = { logged_in: boolean; user: StudioUser | null; offline: boolean };
+export type StudioBegin = {
+  device_code: string;
+  user_code: string;
+  url: string;
+  expires_in: number;
+  interval: number;
+};
+export type StudioPoll = { status: 'pending' | 'approved' | 'expired'; user: StudioUser | null };
+
 export type Screenshot = { slug: string; name: string; path: string; size: number; modified: number };
 
 export type SystemMemory = { total_mb: number | null; max_allowed_mb: number | null };
@@ -174,6 +185,11 @@ export const api = {
   ) => invoke<LibrarySkin>('save_library_skin', { uuid, id, name, slim, cape, png }),
   deleteLibrarySkin: (uuid: string, id: string) =>
     invoke<void>('delete_library_skin', { uuid, id }),
+  studioState: () => invoke<StudioState>('studio_state'),
+  studioVerify: () => invoke<StudioState>('studio_verify'),
+  studioBegin: () => invoke<StudioBegin>('studio_begin'),
+  studioPoll: (deviceCode: string) => invoke<StudioPoll>('studio_poll', { deviceCode }),
+  studioLogout: () => invoke<void>('studio_logout'),
   systemMemory: () => invoke<SystemMemory>('system_memory'),
   accounts: () => invoke<AccountInfo[]>('accounts'),
   logout: (uuid: string) => invoke<void>('logout', { uuid }),

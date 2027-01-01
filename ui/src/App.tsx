@@ -8,14 +8,16 @@ import ScreenshotsView from './components/ScreenshotsView';
 import ServersView from './components/ServersView';
 import SkinsView from './components/SkinsView';
 import SettingsView from './components/SettingsView';
+import StudioGate from './components/StudioGate';
 import Toast from './components/Toast';
 import TopBar, { type View } from './components/TopBar';
 import UpdateBanner from './components/UpdateBanner';
 import { addWornSkinOnce } from './components/skinStore';
 import { useLauncher } from './useLauncher';
+import { useStudio } from './useStudio';
 import { useUpdater } from './useUpdater';
 
-export function App() {
+function Launcher({ studioName, onStudioLogout }: { studioName: string; onStudioLogout: () => void }) {
   const launcher = useLauncher();
   const updater = useUpdater();
   const [appVersion, setAppVersion] = useState('');
@@ -56,6 +58,8 @@ export function App() {
         appVersion={appVersion}
         onLogout={(target) => void launcher.logout(target)}
         onOpenSettings={() => setView('settings')}
+        studioName={studioName}
+        onStudioLogout={onStudioLogout}
       />
       <main className="stage">
         <UpdateBanner state={updater.state} blocked={play.phase !== 'idle'} onInstall={() => void updater.install()} />
@@ -183,4 +187,16 @@ export function App() {
       </main>
     </div>
   );
+}
+
+export function App() {
+  const studio = useStudio();
+
+  if (studio.auth.status === 'loading') {
+    return <div className="frame" />;
+  }
+  if (studio.auth.status === 'out') {
+    return <StudioGate flow={studio.flow} onBegin={() => void studio.begin()} onCancel={studio.cancel} />;
+  }
+  return <Launcher studioName={studio.auth.user.name} onStudioLogout={() => void studio.logout()} />;
 }

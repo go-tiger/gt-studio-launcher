@@ -23,6 +23,7 @@ pub mod server_names;
 pub mod settings;
 pub mod skin_library;
 pub mod skins;
+pub mod studio;
 pub mod sync;
 pub mod synced;
 

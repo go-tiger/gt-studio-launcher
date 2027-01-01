@@ -1719,3 +1719,69 @@ p {
     animation: none;
   }
 }
+
+.gate {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.gate-card {
+  width: min(460px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 36px 32px;
+  border-radius: 16px;
+  background: var(--panel);
+  text-align: center;
+}
+
+.gate-logo {
+  width: 64px;
+  height: 64px;
+  user-select: none;
+}
+
+.gate-card h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.gate-note,
+.gate-wait {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.gate-error {
+  margin: 0;
+  color: #ffc6cb;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.gate-code {
+  margin: 4px 0;
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.gate-button {
+  min-width: 220px;
+  height: 46px;
+  justify-content: center;
+}
+
+.gate-actions {
+  display: flex;
+  gap: 10px;
+}

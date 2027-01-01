@@ -31,6 +31,8 @@ pub enum Error {
     ServerClosed(String),
     #[error("런처 인증이 만료되었습니다")]
     TokenRejected,
+    #[error("로그인 요청이 만료되었습니다. 다시 시작해 주세요")]
+    StudioLoginExpired,
     #[error("서버가 요청을 받아들이지 않았습니다: HTTP {0}")]
     Http(u16),
     #[error("{0}")]

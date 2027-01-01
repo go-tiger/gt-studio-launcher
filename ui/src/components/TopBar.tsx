@@ -20,6 +20,8 @@ type Props = {
   onAddAccount: () => void;
   onLogout: (uuid: string) => void;
   onOpenSettings: () => void;
+  studioName?: string;
+  onStudioLogout?: () => void;
 };
 
 const TABS: { view: View; label: string }[] = [
@@ -75,6 +77,8 @@ function AccountMenu({
   onAddAccount,
   onLogout,
   onOpenSettings,
+  studioName,
+  onStudioLogout,
 }: Omit<Props, 'view' | 'onView'>) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -178,7 +182,18 @@ function AccountMenu({
               disabled={playing}
               onClick={pick(() => onLogout(uuid))}
             >
-              로그아웃
+              마인크래프트 로그아웃
+            </button>
+          )}
+          {onStudioLogout && (
+            <button
+              type="button"
+              role="menuitem"
+              className="topbar-menu-item"
+              disabled={playing}
+              onClick={pick(onStudioLogout)}
+            >
+              Discord 로그아웃{studioName ? ` (${studioName})` : ''}
             </button>
           )}
           <button type="button" role="menuitem" className="topbar-menu-item danger" onClick={pick(quit)}>
@@ -194,7 +209,7 @@ function AccountMenu({
   );
 }
 
-export default function TopBar({ view, onView, ...account }: Props) {
+export function WindowControls() {
   const maximized = useMaximized();
 
   const run = (action: (win: Controls) => Promise<void>) => () => {
@@ -202,6 +217,38 @@ export default function TopBar({ view, onView, ...account }: Props) {
     if (win) action(win).catch(() => undefined);
   };
 
+  return (
+    <div className="titlebar-controls">
+      <button type="button" aria-label="최소화" onClick={run((win) => win.minimize())}>
+        <svg viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M0 5h10" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        aria-label={maximized ? '이전 크기로' : '최대화'}
+        onClick={run((win) => win.toggleMaximize())}
+      >
+        {maximized ? (
+          <svg viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M2.5 2.5h6v6h-6zM4 2.5V1h5v5H8" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M1 1h8v8H1z" />
+          </svg>
+        )}
+      </button>
+      <button type="button" className="close" aria-label="닫기" onClick={run((win) => win.close())}>
+        <svg viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M1 1l8 8M9 1L1 9" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+export default function TopBar({ view, onView, ...account }: Props) {
   return (
     <header className="topbar" data-tauri-drag-region>
       <img className="topbar-logo" src={logo} alt="" draggable={false} />
@@ -220,33 +267,7 @@ export default function TopBar({ view, onView, ...account }: Props) {
       </nav>
       <div className="topbar-fill" data-tauri-drag-region />
       <AccountMenu {...account} />
-      <div className="titlebar-controls">
-        <button type="button" aria-label="최소화" onClick={run((win) => win.minimize())}>
-          <svg viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M0 5h10" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          aria-label={maximized ? '이전 크기로' : '최대화'}
-          onClick={run((win) => win.toggleMaximize())}
-        >
-          {maximized ? (
-            <svg viewBox="0 0 10 10" aria-hidden="true">
-              <path d="M2.5 2.5h6v6h-6zM4 2.5V1h5v5H8" />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 10 10" aria-hidden="true">
-              <path d="M1 1h8v8H1z" />
-            </svg>
-          )}
-        </button>
-        <button type="button" className="close" aria-label="닫기" onClick={run((win) => win.close())}>
-          <svg viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M1 1l8 8M9 1L1 9" />
-          </svg>
-        </button>
-      </div>
+      <WindowControls />
     </header>
   );
 }
