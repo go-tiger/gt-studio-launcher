@@ -248,6 +248,28 @@ async fn list_servers(
 }
 
 #[tauri::command]
+async fn list_public_servers(state: State<'_, AppState>) -> Result<ServerList, String> {
+    let layout = state.layout.clone();
+    let settings = settings_of(&state);
+    let members = state.members.clone();
+    blocking(move || {
+        let fetched = Catalog::new(&layout, &settings, &members).servers(None)?;
+        let slugs: Vec<String> = fetched
+            .value
+            .iter()
+            .map(|item| item.server.slug.clone())
+            .collect();
+        let synced = synced::known_or_installed(&layout, &settings.api_base, &slugs);
+        Ok(ServerList {
+            fetched,
+            new_slugs: Vec::new(),
+            synced,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
 async fn get_manifest(
     state: State<'_, AppState>,
     slug: String,
@@ -641,6 +663,7 @@ fn main() {
             set_server_java,
             system_memory,
             list_servers,
+            list_public_servers,
             get_manifest,
             accounts,
             logout,

@@ -40,6 +40,7 @@ export function useLauncher() {
   const [logs, setLogs] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [preview, setPreview] = useState(false);
   const request = useRef(0);
   const playing = useRef('');
 
@@ -62,16 +63,31 @@ export function useLauncher() {
   const loadServers = useCallback(async (forUuid: string): Promise<ServerList | null> => {
     const id = ++request.current;
     setLoadingServers(true);
+    let done = false;
+    if (forUuid) {
+      api
+        .listPublicServers()
+        .then((preview) => {
+          if (done || id !== request.current) return;
+          setServers(preview);
+          setPreview(true);
+        })
+        .catch(() => undefined);
+    }
     try {
       const fetched = await api.listServers(forUuid || null);
+      done = true;
       if (id !== request.current) return null;
       setServers(fetched);
+      setPreview(false);
       if (fetched.new_slugs.length > 0) setNewSlugs(fetched.new_slugs);
       setError('');
       return fetched;
     } catch (e) {
+      done = true;
       if (id !== request.current) return null;
       setServers(null);
+      setPreview(false);
       setError(String(e));
       return null;
     } finally {
@@ -156,7 +172,8 @@ export function useLauncher() {
 
   const synced = servers?.synced ?? {};
   const list = servers?.value ?? [];
-  const selected = list.find((item) => item.server.slug === slug) ?? list[0] ?? null;
+  const found = list.find((item) => item.server.slug === slug);
+  const selected = found ?? (preview && slug ? null : (list[0] ?? null));
 
   const selectSlug = useCallback((next: string) => {
     setSlug(next);

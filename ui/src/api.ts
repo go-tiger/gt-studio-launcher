@@ -141,6 +141,7 @@ export const api = {
     invoke<Settings>('set_optional', { slug, path, enabled }),
   listServers: (uuid: string | null) =>
     invoke<ServerList>('list_servers', { uuid }),
+  listPublicServers: () => invoke<ServerList>('list_public_servers'),
   getManifest: (slug: string, uuid: string | null) =>
     invoke<Fetched<Manifest>>('get_manifest', { slug, uuid }),
   setMemory: (slug: string, maxMb: number | null) =>
