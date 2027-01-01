@@ -1,3 +1,4 @@
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use ureq::Agent;
@@ -9,12 +10,18 @@ pub struct Reply {
     pub body: String,
 }
 
+static AGENT: OnceLock<Agent> = OnceLock::new();
+
 fn agent() -> Agent {
-    Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(30)))
-        .build()
-        .into()
+    AGENT
+        .get_or_init(|| {
+            Agent::config_builder()
+                .http_status_as_error(false)
+                .timeout_global(Some(Duration::from_secs(30)))
+                .build()
+                .into()
+        })
+        .clone()
 }
 
 fn read(mut response: ureq::http::Response<ureq::Body>) -> Result<Reply> {
