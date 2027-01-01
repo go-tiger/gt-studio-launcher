@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -115,6 +116,20 @@ struct Record {
     username: String,
     #[serde(default)]
     xuid: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct MemberToken {
+    base: String,
+    token: String,
+    obtained: u64,
+}
+
+fn epoch_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default()
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -238,6 +253,44 @@ impl Accounts {
         })
     }
 
+    pub fn member_token(&self, uuid: &str, api_base: &str) -> Option<(String, Duration)> {
+        let raw = self.store.get(&self.key(uuid, "member")).ok().flatten()?;
+        let saved: MemberToken = serde_json::from_str(&raw).ok()?;
+        if saved.base != api_base.trim_end_matches('/') {
+            return None;
+        }
+        let now = epoch_seconds();
+        if saved.obtained > now + 300 {
+            return None;
+        }
+        let age = now.saturating_sub(saved.obtained);
+        (age < crate::members::VALID_FOR.as_secs()).then(|| (saved.token, Duration::from_secs(age)))
+    }
+
+    pub fn save_member_token(&self, uuid: &str, api_base: &str, token: &str) -> Result<()> {
+        self.save_member_token_at(uuid, api_base, token, epoch_seconds())
+    }
+
+    fn save_member_token_at(
+        &self,
+        uuid: &str,
+        api_base: &str,
+        token: &str,
+        obtained: u64,
+    ) -> Result<()> {
+        let json = serde_json::to_string(&MemberToken {
+            base: api_base.trim_end_matches('/').to_string(),
+            token: token.to_string(),
+            obtained,
+        })
+        .map_err(|e| Error::Other(e.to_string()))?;
+        self.store.set(&self.key(uuid, "member"), &json)
+    }
+
+    pub fn clear_member_token(&self, uuid: &str) {
+        let _ = self.store.delete(&self.key(uuid, "member"));
+    }
+
     pub fn remove(&self, uuid: &str) -> Result<()> {
         let wanted = normalize_uuid(uuid);
         let _guard = INDEX_LOCK.lock().unwrap();
@@ -252,6 +305,7 @@ impl Accounts {
             self.store.delete(&self.key(&record.uuid, kind))?;
             let _ = self.legacy.delete(&self.legacy_key(&record.uuid, kind));
         }
+        let _ = self.store.delete(&self.key(&record.uuid, "member"));
         self.write(&index)
     }
 
@@ -592,6 +646,49 @@ mod tests {
         }
         assert!(accounts.session_stored(UUID).unwrap().is_none());
         assert!(accounts.session_stored("ffffffffffffffffffffffffffffffff").is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn member_token_is_saved_per_backend_and_cleared_with_the_account() {
+        let root = temp_root("member-token");
+        let (accounts, raw) = accounts(&root, Fake::new(true));
+        login(&accounts);
+        assert!(accounts.member_token(UUID, "https://api.test").is_none());
+        accounts
+            .save_member_token(UUID, "https://api.test/", "jwt-1")
+            .unwrap();
+        let (token, age) = accounts.member_token(UUID, "https://api.test").unwrap();
+        assert_eq!(token, "jwt-1");
+        assert!(age < Duration::from_secs(5));
+        assert!(accounts.member_token(UUID, "https://other.test").is_none());
+        let file = fs::read_to_string(root.join("accounts.json")).unwrap();
+        assert!(!file.contains("jwt-1"));
+        assert!(raw.keys().iter().any(|key| key.contains(":member:")));
+        accounts.remove(UUID).unwrap();
+        assert!(raw.keys().iter().all(|key| !key.contains(":member:")));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn member_token_expires_and_future_stamps_are_ignored() {
+        let root = temp_root("member-expiry");
+        let (accounts, _) = accounts(&root, Fake::new(true));
+        login(&accounts);
+        let now = epoch_seconds();
+        accounts
+            .save_member_token_at(UUID, "https://api.test", "old", now - 12 * 60 * 60)
+            .unwrap();
+        assert!(accounts.member_token(UUID, "https://api.test").is_none());
+        accounts
+            .save_member_token_at(UUID, "https://api.test", "edge", now - 10 * 60 * 60)
+            .unwrap();
+        assert!(accounts.member_token(UUID, "https://api.test").is_some());
+        accounts
+            .save_member_token_at(UUID, "https://api.test", "future", now + 3600)
+            .unwrap();
+        assert!(accounts.member_token(UUID, "https://api.test").is_none());
+        accounts.clear_member_token(UUID);
         fs::remove_dir_all(&root).unwrap();
     }
 

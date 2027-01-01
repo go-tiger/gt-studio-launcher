@@ -294,6 +294,7 @@ fn accounts(state: State<'_, AppState>) -> Result<Vec<AccountInfo>, String> {
 #[tauri::command]
 fn logout(state: State<'_, AppState>, uuid: String) -> Result<(), String> {
     SKIN_TOKENS.lock().unwrap().remove(&gt_core::auth::normalize_uuid(&uuid));
+    state.members.invalidate(&gt_core::auth::normalize_uuid(&uuid));
     Accounts::new(&state.layout, DEFAULT_APP_ID)
         .remove(&uuid)
         .map_err(text)

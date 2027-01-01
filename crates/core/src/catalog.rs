@@ -22,8 +22,14 @@ impl<'a> Catalog<'a> {
     }
 
     pub fn servers(&self, uuid: Option<&str>) -> Result<Fetched<Vec<ServerListItem>>> {
+        let accounts = Accounts::new(self.layout, DEFAULT_APP_ID);
         let pending = uuid
             .filter(|uuid| self.members.needs_challenge(uuid))
+            .filter(|uuid| {
+                accounts
+                    .member_token(uuid, &self.settings.api_base)
+                    .is_none()
+            })
             .map(|_| {
                 let base = self.settings.api_base.clone();
                 std::thread::spawn(move || members::fetch_challenge(&base))
@@ -38,6 +44,14 @@ impl<'a> Catalog<'a> {
         self.with_viewer(session.as_ref(), first, |api| api.list_servers())
     }
 
+    fn save_fresh(&self, viewer: &Viewer) {
+        let _ = Accounts::new(self.layout, DEFAULT_APP_ID).save_member_token(
+            &viewer.uuid,
+            &self.settings.api_base,
+            &viewer.token,
+        );
+    }
+
     fn resolve_member(
         &self,
         uuid: &str,
@@ -45,10 +59,19 @@ impl<'a> Catalog<'a> {
     ) -> (Option<Session>, (Option<Viewer>, Option<String>)) {
         let accounts = Accounts::new(self.layout, DEFAULT_APP_ID);
         let base = &self.settings.api_base;
-        if let Ok(Some(stored)) = accounts.session_stored(uuid)
-            && let Ok(viewer) = self.members.viewer_with(base, &stored, challenge)
-        {
-            return (Some(stored), (Some(viewer), None));
+        if let Ok(Some(stored)) = accounts.session_stored(uuid) {
+            let id = stored.info().uuid;
+            if self.members.cached_viewer(&id).is_none()
+                && let Some((token, age)) = accounts.member_token(&id, base)
+            {
+                self.members.remember(&id, token, age);
+            }
+            if let Ok((viewer, fresh)) = self.members.viewer_fresh(base, &stored, challenge) {
+                if fresh {
+                    self.save_fresh(&viewer);
+                }
+                return (Some(stored), (Some(viewer), None));
+            }
         }
         match accounts.session(uuid) {
             Ok(full) => {
@@ -92,9 +115,14 @@ impl<'a> Catalog<'a> {
         };
         match self
             .members
-            .viewer_with(&self.settings.api_base, session, challenge)
+            .viewer_fresh(&self.settings.api_base, session, challenge)
         {
-            Ok(viewer) => (Some(viewer), None),
+            Ok((viewer, fresh)) => {
+                if fresh {
+                    self.save_fresh(&viewer);
+                }
+                (Some(viewer), None)
+            }
             Err(error) => (
                 None,
                 Some(format!(
@@ -119,6 +147,7 @@ impl<'a> Catalog<'a> {
             && let Some(session) = session
         {
             self.members.invalidate(&session.info().uuid);
+            Accounts::new(self.layout, DEFAULT_APP_ID).clear_member_token(&session.info().uuid);
             let (viewer, retry_warning) = self.viewer(Some(session), None);
             warning = retry_warning;
             result = call(&base.with_viewer(viewer));
