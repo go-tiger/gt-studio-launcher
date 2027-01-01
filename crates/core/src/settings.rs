@@ -202,7 +202,10 @@ impl Settings {
     }
 
     pub fn effective_display_for(&self, slug: &str) -> Display {
-        self.server_display.get(slug).copied().unwrap_or(self.display)
+        self.server_display
+            .get(slug)
+            .copied()
+            .unwrap_or(self.display)
     }
 
     pub fn effective_java_for(&self, slug: &str) -> JavaChoice {
@@ -297,7 +300,10 @@ mod tests {
         assert_eq!(settings.java, JavaChoice::Auto);
         settings.set_java(JavaChoice::System);
         assert_eq!(settings.java, JavaChoice::System);
-        assert_eq!(serde_json::to_string(&JavaChoice::Bundled).unwrap(), "\"bundled\"");
+        assert_eq!(
+            serde_json::to_string(&JavaChoice::Bundled).unwrap(),
+            "\"bundled\""
+        );
     }
 
     #[test]

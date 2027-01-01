@@ -96,7 +96,8 @@ fn check_status(status: u16) -> Result<()> {
         200 | 204 => Ok(()),
         401 => Err(Error::LoginRequired),
         400 => Err(Error::Other(
-            "마인크래프트 서비스가 요청을 받아들이지 않았습니다. 파일 형식을 확인해 주세요".to_string(),
+            "마인크래프트 서비스가 요청을 받아들이지 않았습니다. 파일 형식을 확인해 주세요"
+                .to_string(),
         )),
         429 => Err(Error::Other(
             "마인크래프트 서비스가 요청을 잠시 제한했습니다. 1분쯤 뒤에 다시 해 주세요".to_string(),

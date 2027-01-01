@@ -19,9 +19,9 @@ use gt_core::screenshots::{self, Screenshot};
 use gt_core::seen;
 use gt_core::server_names;
 use gt_core::settings::Settings;
-use gt_core::studio::{self, Me, Poll, StudioUser};
 use gt_core::skin_library::{self, LibrarySkin};
 use gt_core::skins::{self, SkinProfile};
+use gt_core::studio::{self, Me, Poll, StudioUser};
 use gt_core::synced;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -126,10 +126,7 @@ fn set_memory(
 }
 
 #[tauri::command]
-fn set_default_memory(
-    state: State<'_, AppState>,
-    max_mb: Option<u32>,
-) -> Result<Settings, String> {
+fn set_default_memory(state: State<'_, AppState>, max_mb: Option<u32>) -> Result<Settings, String> {
     let mut settings = state.settings.lock().unwrap();
     settings.set_default_memory(max_mb);
     settings.save(&state.layout).map_err(text)?;
@@ -312,8 +309,13 @@ fn accounts(state: State<'_, AppState>) -> Result<Vec<AccountInfo>, String> {
 
 #[tauri::command]
 fn logout(state: State<'_, AppState>, uuid: String) -> Result<(), String> {
-    SKIN_TOKENS.lock().unwrap().remove(&gt_core::auth::normalize_uuid(&uuid));
-    state.members.invalidate(&gt_core::auth::normalize_uuid(&uuid));
+    SKIN_TOKENS
+        .lock()
+        .unwrap()
+        .remove(&gt_core::auth::normalize_uuid(&uuid));
+    state
+        .members
+        .invalidate(&gt_core::auth::normalize_uuid(&uuid));
     Accounts::new(&state.layout, DEFAULT_APP_ID)
         .remove(&uuid)
         .map_err(text)
@@ -636,8 +638,9 @@ fn screenshot_image(
         .map_err(text)
 }
 
-static SKIN_TOKENS: std::sync::LazyLock<Mutex<std::collections::HashMap<String, (String, std::time::Instant)>>> =
-    std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+static SKIN_TOKENS: std::sync::LazyLock<
+    Mutex<std::collections::HashMap<String, (String, std::time::Instant)>>,
+> = std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
 
 const SKIN_TOKEN_KEEP: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
@@ -708,7 +711,15 @@ async fn save_library_skin(
 ) -> Result<LibrarySkin, String> {
     let layout = state.layout.clone();
     blocking(move || {
-        skin_library::save(&layout, &uuid, id.as_deref(), &name, slim, cape, png.as_deref())
+        skin_library::save(
+            &layout,
+            &uuid,
+            id.as_deref(),
+            &name,
+            slim,
+            cape,
+            png.as_deref(),
+        )
     })
     .await
 }
@@ -738,7 +749,8 @@ async fn upload_skin(
     png: Vec<u8>,
 ) -> Result<SkinProfile, String> {
     let layout = state.layout.clone();
-    blocking(move || with_skin_token(&layout, &uuid, |token| skins::upload(token, slim, &png))).await
+    blocking(move || with_skin_token(&layout, &uuid, |token| skins::upload(token, slim, &png)))
+        .await
 }
 
 #[tauri::command]
@@ -755,7 +767,9 @@ async fn set_cape(
 ) -> Result<SkinProfile, String> {
     let layout = state.layout.clone();
     blocking(move || {
-        with_skin_token(&layout, &uuid, |token| skins::set_cape(token, cape_id.as_deref()))
+        with_skin_token(&layout, &uuid, |token| {
+            skins::set_cape(token, cape_id.as_deref())
+        })
     })
     .await
 }

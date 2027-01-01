@@ -77,9 +77,7 @@ impl MembersAuth {
     }
 
     pub fn remember(&self, uuid: &str, token: String, age: Duration) {
-        let obtained = Instant::now()
-            .checked_sub(age)
-            .unwrap_or_else(Instant::now);
+        let obtained = Instant::now().checked_sub(age).unwrap_or_else(Instant::now);
         self.cache
             .lock()
             .unwrap()
@@ -200,7 +198,11 @@ mod tests {
             "t2".to_string(),
             VALID_FOR + Duration::from_secs(5),
         );
-        assert!(members.cached_viewer("069a79f444e94726a5befca90e38aaf5").is_none());
+        assert!(
+            members
+                .cached_viewer("069a79f444e94726a5befca90e38aaf5")
+                .is_none()
+        );
         assert!(members.needs_challenge("069a79f444e94726a5befca90e38aaf5"));
     }
 }

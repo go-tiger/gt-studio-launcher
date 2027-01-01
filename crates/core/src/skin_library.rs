@@ -83,7 +83,11 @@ fn clean_name(name: &str) -> String {
 }
 
 fn clean_cape(cape: Option<String>) -> Option<String> {
-    cape.filter(|id| !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+    cape.filter(|id| {
+        !id.is_empty()
+            && id.len() <= 64
+            && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    })
 }
 
 fn new_id(png: &[u8], name: &str) -> String {
@@ -242,7 +246,16 @@ mod tests {
     fn saves_lists_reads_edits_and_removes() {
         let (_keep, layout) = layout();
         assert!(list(&layout, UUID).unwrap().is_empty());
-        let first = save(&layout, UUID, None, "  내 스킨  ", true, Some("abc-1".into()), Some(&png(64))).unwrap();
+        let first = save(
+            &layout,
+            UUID,
+            None,
+            "  내 스킨  ",
+            true,
+            Some("abc-1".into()),
+            Some(&png(64)),
+        )
+        .unwrap();
         assert_eq!(first.name, "내 스킨");
         assert!(first.slim);
         let second = save(&layout, UUID, None, "", false, None, Some(&png(32))).unwrap();
@@ -250,11 +263,29 @@ mod tests {
         assert_eq!(list(&layout, UUID).unwrap().len(), 2);
         assert_eq!(read(&layout, UUID, &first.id).unwrap(), png(64));
 
-        let edited = save(&layout, UUID, Some(&first.id), "바꾼 이름", false, None, None).unwrap();
+        let edited = save(
+            &layout,
+            UUID,
+            Some(&first.id),
+            "바꾼 이름",
+            false,
+            None,
+            None,
+        )
+        .unwrap();
         assert_eq!(edited.name, "바꾼 이름");
         assert!(!edited.slim);
         assert_eq!(read(&layout, UUID, &first.id).unwrap(), png(64));
-        save(&layout, UUID, Some(&first.id), "바꾼 이름", false, None, Some(&png(32))).unwrap();
+        save(
+            &layout,
+            UUID,
+            Some(&first.id),
+            "바꾼 이름",
+            false,
+            None,
+            Some(&png(32)),
+        )
+        .unwrap();
         assert_eq!(read(&layout, UUID, &first.id).unwrap(), png(32));
 
         remove(&layout, UUID, &first.id).unwrap();
@@ -277,7 +308,16 @@ mod tests {
     fn long_names_are_cut_and_odd_capes_dropped() {
         let (_keep, layout) = layout();
         let long = "가".repeat(100);
-        let saved = save(&layout, UUID, None, &long, false, Some("../x".into()), Some(&png(64))).unwrap();
+        let saved = save(
+            &layout,
+            UUID,
+            None,
+            &long,
+            false,
+            Some("../x".into()),
+            Some(&png(64)),
+        )
+        .unwrap();
         assert_eq!(saved.name.chars().count(), MAX_NAME_CHARS);
         assert_eq!(saved.cape, None);
     }

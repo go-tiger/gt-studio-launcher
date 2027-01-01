@@ -40,16 +40,26 @@ fn base_key(api_base: &str) -> String {
     api_base.trim_end_matches('/').to_string()
 }
 
-pub fn remember(layout: &Layout, api_base: &str, servers: &[(String, String)]) -> HashMap<String, String> {
+pub fn remember(
+    layout: &Layout,
+    api_base: &str,
+    servers: &[(String, String)],
+) -> HashMap<String, String> {
     let mut store = load(layout);
     let known = store.names.entry(base_key(api_base)).or_default();
     let mut changed = false;
     for (slug, name) in servers {
-        let name: String = name.chars().filter(|c| !c.is_control()).take(MAX_NAME_CHARS).collect();
+        let name: String = name
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(MAX_NAME_CHARS)
+            .collect();
         if slug.is_empty() || name.trim().is_empty() {
             continue;
         }
-        if known.get(slug) != Some(&name) && (known.len() < MAX_PER_BASE || known.contains_key(slug)) {
+        if known.get(slug) != Some(&name)
+            && (known.len() < MAX_PER_BASE || known.contains_key(slug))
+        {
             known.insert(slug.clone(), name);
             changed = true;
         }
@@ -86,7 +96,11 @@ mod tests {
     #[test]
     fn remembers_names_and_keeps_deleted_servers() {
         let (root, layout) = layout("keep");
-        remember(&layout, "https://a.test", &[pair("s1", "첫 서버"), pair("s2", "둘째")]);
+        remember(
+            &layout,
+            "https://a.test",
+            &[pair("s1", "첫 서버"), pair("s2", "둘째")],
+        );
         let after = remember(&layout, "https://a.test/", &[pair("s2", "둘째 새 이름")]);
         assert_eq!(after.get("s1").map(String::as_str), Some("첫 서버"));
         assert_eq!(after.get("s2").map(String::as_str), Some("둘째 새 이름"));

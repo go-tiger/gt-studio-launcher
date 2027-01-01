@@ -47,7 +47,8 @@ fn base(api_base: &str) -> &str {
 }
 
 fn parse<T: for<'de> Deserialize<'de>>(body: &str, what: &str) -> Result<T> {
-    serde_json::from_str(body).map_err(|e| Error::Auth(format!("{what}을 해석하지 못했습니다: {e}")))
+    serde_json::from_str(body)
+        .map_err(|e| Error::Auth(format!("{what}을 해석하지 못했습니다: {e}")))
 }
 
 pub fn safe_browser_url(url: &str) -> bool {
@@ -57,7 +58,10 @@ pub fn safe_browser_url(url: &str) -> bool {
 }
 
 pub fn start(api_base: &str) -> Result<StudioStart> {
-    let reply = post_json(&format!("{}/launcher/studio/start", base(api_base)), &json!({}))?;
+    let reply = post_json(
+        &format!("{}/launcher/studio/start", base(api_base)),
+        &json!({}),
+    )?;
     match reply.status {
         200 => {
             let start: StudioStart = parse(&reply.body, "로그인 시작 응답")?;
@@ -88,7 +92,9 @@ pub fn poll(api_base: &str, device_code: &str) -> Result<Poll> {
                 ("approved", Some(token), Some(user)) if !token.is_empty() => {
                     Ok(Poll::Approved { token, user })
                 }
-                _ => Err(Error::Auth("로그인 확인 응답이 올바르지 않습니다".to_string())),
+                _ => Err(Error::Auth(
+                    "로그인 확인 응답이 올바르지 않습니다".to_string(),
+                )),
             }
         }
         400 => Err(Error::StudioLoginExpired),
@@ -98,7 +104,10 @@ pub fn poll(api_base: &str, device_code: &str) -> Result<Poll> {
 }
 
 pub fn me(api_base: &str, token: &str) -> Result<Me> {
-    let reply = get(&format!("{}/launcher/studio/me", base(api_base)), Some(token))?;
+    let reply = get(
+        &format!("{}/launcher/studio/me", base(api_base)),
+        Some(token),
+    )?;
     match reply.status {
         200 => Ok(Me::Valid(parse(&reply.body, "계정 정보")?)),
         401 => Ok(Me::Rejected),
@@ -119,18 +128,26 @@ mod tests {
         assert_eq!(start.user_code, "ABCD-2345");
         assert_eq!(start.interval, 3);
         let user: StudioUser =
-            serde_json::from_str(r#"{"name":"테스터","avatarUrl":"https://a.test/x.png"}"#).unwrap();
+            serde_json::from_str(r#"{"name":"테스터","avatarUrl":"https://a.test/x.png"}"#)
+                .unwrap();
         assert_eq!(user.name, "테스터");
     }
 
     #[test]
     fn only_plain_http_urls_may_open_in_the_browser() {
-        assert!(safe_browser_url("https://studio.gotiger.dev/launcher/login?code=ABCD-2345"));
-        assert!(safe_browser_url("http://localhost:3000/launcher/login?code=ABCD-2345"));
+        assert!(safe_browser_url(
+            "https://studio.gotiger.dev/launcher/login?code=ABCD-2345"
+        ));
+        assert!(safe_browser_url(
+            "http://localhost:3000/launcher/login?code=ABCD-2345"
+        ));
         assert!(!safe_browser_url("file:///etc/passwd"));
         assert!(!safe_browser_url("javascript:alert(1)"));
         assert!(!safe_browser_url("https://a.test/x y"));
         assert!(!safe_browser_url("https://a.test/\n"));
-        assert!(!safe_browser_url(&format!("https://a.test/{}", "a".repeat(600))));
+        assert!(!safe_browser_url(&format!(
+            "https://a.test/{}",
+            "a".repeat(600)
+        )));
     }
 }

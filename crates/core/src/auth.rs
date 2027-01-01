@@ -244,7 +244,11 @@ impl Accounts {
         let Some(access_token) = self.read_secret(&record.uuid, "access")? else {
             return Ok(None);
         };
-        Ok(Some(self.session_from(&record, &record.username, access_token)))
+        Ok(Some(self.session_from(
+            &record,
+            &record.username,
+            access_token,
+        )))
     }
 
     pub fn session(&self, uuid: &str) -> Result<Session> {
@@ -281,7 +285,9 @@ impl Accounts {
             return None;
         }
         let now = epoch_seconds();
-        if saved.obtained > now + 300 || now.saturating_sub(saved.obtained) >= STUDIO_VALID_FOR_SECONDS {
+        if saved.obtained > now + 300
+            || now.saturating_sub(saved.obtained) >= STUDIO_VALID_FOR_SECONDS
+        {
             return None;
         }
         Some(StudioLogin {
@@ -716,7 +722,11 @@ mod tests {
             }
         }
         assert!(accounts.session_stored(UUID).unwrap().is_none());
-        assert!(accounts.session_stored("ffffffffffffffffffffffffffffffff").is_err());
+        assert!(
+            accounts
+                .session_stored("ffffffffffffffffffffffffffffffff")
+                .is_err()
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -736,7 +746,13 @@ mod tests {
         assert_eq!(saved.token, "tok-1");
         assert_eq!(saved.user, user);
         assert!(accounts.studio_login("https://other.test").is_none());
-        assert!(raw.keys().iter().any(|key| key.ends_with(":studio#0") || key.ends_with(":studio")), "{:?}", raw.keys());
+        assert!(
+            raw.keys()
+                .iter()
+                .any(|key| key.ends_with(":studio#0") || key.ends_with(":studio")),
+            "{:?}",
+            raw.keys()
+        );
         let now = epoch_seconds();
         accounts
             .save_studio_login_at("https://api.test", "old", &user, now - 30 * 24 * 60 * 60)
