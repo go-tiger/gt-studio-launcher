@@ -22,34 +22,54 @@ impl<'a> Catalog<'a> {
     }
 
     pub fn servers(&self, uuid: Option<&str>) -> Result<Fetched<Vec<ServerListItem>>> {
-        let mut warning = None;
         let pending = uuid
             .filter(|uuid| self.members.needs_challenge(uuid))
             .map(|_| {
                 let base = self.settings.api_base.clone();
                 std::thread::spawn(move || members::fetch_challenge(&base))
             });
-        let session = match uuid {
-            Some(uuid) => match Accounts::new(self.layout, DEFAULT_APP_ID).session(uuid) {
-                Ok(session) => Some(session),
-                Err(error) => {
-                    warning = Some(format!(
-                        "계정을 확인하지 못해 공개 서버만 표시합니다: {error}"
-                    ));
-                    None
-                }
-            },
-            None => None,
+        let challenge = pending
+            .and_then(|handle| handle.join().ok())
+            .and_then(Result::ok);
+        let (session, first) = match uuid {
+            Some(uuid) => self.resolve_member(uuid, challenge),
+            None => (None, (None, None)),
         };
-        let challenge = pending.and_then(|handle| handle.join().ok()).and_then(Result::ok);
-        let mut fetched =
-            self.with_viewer(session.as_ref(), challenge, |api| api.list_servers())?;
-        fetched.warning = fetched.warning.or(warning);
-        Ok(fetched)
+        self.with_viewer(session.as_ref(), first, |api| api.list_servers())
+    }
+
+    fn resolve_member(
+        &self,
+        uuid: &str,
+        challenge: Option<Challenge>,
+    ) -> (Option<Session>, (Option<Viewer>, Option<String>)) {
+        let accounts = Accounts::new(self.layout, DEFAULT_APP_ID);
+        let base = &self.settings.api_base;
+        if let Ok(Some(stored)) = accounts.session_stored(uuid)
+            && let Ok(viewer) = self.members.viewer_with(base, &stored, challenge)
+        {
+            return (Some(stored), (Some(viewer), None));
+        }
+        match accounts.session(uuid) {
+            Ok(full) => {
+                let first = self.viewer(Some(&full), None);
+                (Some(full), first)
+            }
+            Err(error) => (
+                None,
+                (
+                    None,
+                    Some(format!(
+                        "계정을 확인하지 못해 공개 서버만 표시합니다: {error}"
+                    )),
+                ),
+            ),
+        }
     }
 
     pub fn manifest(&self, slug: &str, session: Option<&Session>) -> Result<Fetched<Manifest>> {
-        self.with_viewer(session, None, |api| api.manifest(slug))
+        let first = self.viewer(session, None);
+        self.with_viewer(session, first, |api| api.manifest(slug))
     }
 
     pub fn manifest_for(&self, slug: &str, uuid: Option<&str>) -> Result<Fetched<Manifest>> {
@@ -87,11 +107,11 @@ impl<'a> Catalog<'a> {
     fn with_viewer<T>(
         &self,
         session: Option<&Session>,
-        challenge: Option<Challenge>,
+        first: (Option<Viewer>, Option<String>),
         call: impl Fn(&Api) -> Result<Fetched<T>>,
     ) -> Result<Fetched<T>> {
         let base = Api::new(self.layout, &self.settings.api_base);
-        let (viewer, mut warning) = self.viewer(session, challenge);
+        let (viewer, mut warning) = first;
         let had_viewer = viewer.is_some();
         let mut result = call(&base.clone().with_viewer(viewer));
         if had_viewer

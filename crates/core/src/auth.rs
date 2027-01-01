@@ -197,16 +197,26 @@ impl Accounts {
             .collect())
     }
 
-    pub fn session(&self, uuid: &str) -> Result<Session> {
+    fn find_record(&self, uuid: &str) -> Result<Record> {
         let wanted = normalize_uuid(uuid);
-        let record = {
-            let _guard = INDEX_LOCK.lock().unwrap();
-            self.load()?
-                .accounts
-                .into_iter()
-                .find(|r| r.app_id == self.app_id && normalize_uuid(&r.uuid) == wanted)
-                .ok_or_else(|| Error::NoAccount(uuid.to_string()))?
+        let _guard = INDEX_LOCK.lock().unwrap();
+        self.load()?
+            .accounts
+            .into_iter()
+            .find(|r| r.app_id == self.app_id && normalize_uuid(&r.uuid) == wanted)
+            .ok_or_else(|| Error::NoAccount(uuid.to_string()))
+    }
+
+    pub fn session_stored(&self, uuid: &str) -> Result<Option<Session>> {
+        let record = self.find_record(uuid)?;
+        let Some(access_token) = self.read_secret(&record.uuid, "access")? else {
+            return Ok(None);
         };
+        Ok(Some(self.session_from(&record, &record.username, access_token)))
+    }
+
+    pub fn session(&self, uuid: &str) -> Result<Session> {
+        let record = self.find_record(uuid)?;
         if let Some(access_token) = self.read_secret(&record.uuid, "access")?
             && let Some(profile) = self.microsoft.fetch_profile(&access_token)?
         {
@@ -553,6 +563,35 @@ mod tests {
         accounts.remove(UUID).unwrap();
         assert!(raw.is_empty());
         assert!(legacy_raw.is_empty());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn stored_session_uses_saved_token_and_name_without_any_request() {
+        let root = temp_root("stored");
+        let fake = Fake::new(false);
+        let (accounts, _) = accounts(&root, fake.clone());
+        login(&accounts);
+        let session = accounts.session_stored(UUID).unwrap().unwrap();
+        assert_eq!(session.access_token(), "access-1");
+        assert_eq!(session.info().username, "Notch");
+        assert_eq!(session.info().uuid, UUID);
+        assert_eq!(fake.refreshes.load(Ordering::SeqCst), 0);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn stored_session_is_none_without_a_saved_access_token_and_errors_for_unknown_accounts() {
+        let root = temp_root("stored-none");
+        let (accounts, raw) = accounts(&root, Fake::new(true));
+        login(&accounts);
+        for key in raw.keys() {
+            if key.contains(":access:") {
+                crate::secrets::RawStore::delete(&*raw, &key).unwrap();
+            }
+        }
+        assert!(accounts.session_stored(UUID).unwrap().is_none());
+        assert!(accounts.session_stored("ffffffffffffffffffffffffffffffff").is_err());
         fs::remove_dir_all(&root).unwrap();
     }
 
